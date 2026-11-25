@@ -1,6 +1,6 @@
 // Settings-Datentyp und Merge. Pure — der Tab in src/obsidian/settings.ts rendert
 // diese Wahrheit, definiert sie aber nicht.
-import { mergeSettings } from "../vendor/kit/settings";
+import { clampIntField, validateSettings } from "../vendor/kit/settings_schema";
 
 export interface WikijsSettings {
   /** Basis-URL der Instanz, ohne /graphql. */
@@ -36,5 +36,5 @@ export const DEFAULT_SETTINGS: WikijsSettings = {
 };
 
 export function mergeWikijsSettings(raw: unknown): WikijsSettings {
-  return mergeSettings(DEFAULT_SETTINGS, raw);
+  return validateSettings(DEFAULT_SETTINGS, raw, { timeoutSec: clampIntField(TIMEOUT_SEC_MIN, TIMEOUT_SEC_MAX) });
 }

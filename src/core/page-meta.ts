@@ -2,6 +2,7 @@
 // (Spec § 3): es ist Vault-Verwaltung, in der Wiki-Seite waere es sichtbarer Muell.
 // Ausgewertet werden nur title, description (Rueckfall summary), tags und wiki_published.
 import { parseFrontmatter, type FmValue } from "../vendor/kit/frontmatter";
+import { splitList } from "../vendor/kit/split-list";
 
 export interface PageMeta {
   title: string;
@@ -21,8 +22,8 @@ function asString(value: FmValue | undefined): string {
 
 function asTags(value: FmValue | undefined): string[] {
   if (value === undefined) return [];
-  const list = Array.isArray(value) ? value : String(value).split(",");
-  return list.map((tag) => tag.trim()).filter((tag) => tag !== "");
+  if (!Array.isArray(value)) return splitList(String(value));
+  return value.map((tag) => tag.trim()).filter((tag) => tag !== "");
 }
 
 function isBlank(value: FmValue | undefined): boolean {

@@ -18,6 +18,8 @@ import { API_KEY_SECRET_ID } from "./core/settings-types";
 import { loadSecretValue, persistSecretValue } from "./vendor/kit/secret-value";
 import { obsidianSecretStore, secretStorageAvailable } from "./vendor/kit-obsidian/secrets";
 import { confirmAction } from "./vendor/kit-obsidian/confirm";
+import { ensureDir } from "./vendor/kit/ensure-dir";
+import { vaultDirname } from "./vendor/kit/vault-path";
 
 /** Einstiegspunkt. Bewusst duenn: Commands und Wiring kommen mit den
  *  Plan-Tasks hinzu, die Fachlogik lebt in `src/core/`. */
@@ -173,20 +175,9 @@ export default class WikijsMaintainerPlugin extends Plugin {
           remoteText: remoteContent,
         }),
       askRemoval: (wikiPath) => askRemoval(this.app, wikiPath),
-      // Legt fehlende Zwischenordner Ebene fuer Ebene an (nicht in einem einzigen
-      // createFolder-Aufruf) — der vendorte Obsidian-Mock kennt getFolderByPath /
-      // createFolder ohnehin nicht, und die reale API dokumentiert nicht, ob
-      // createFolder mehrere fehlende Ebenen in einem Rutsch anlegt. Schrittweise
-      // ist unabhaengig davon korrekt: existierende Ordner werden uebersprungen.
+      // Fehlende Ordner samt Eltern über code-kit ensureDir, mkdir über vault.createFolder: der Vault kennt sie sofort, bevor vault.create schreibt.
       writeNote: async (vaultPath: string, content: string): Promise<void> => {
-        const segments = vaultPath.split("/").slice(0, -1);
-        let built = "";
-        for (const segment of segments) {
-          built = built === "" ? segment : `${built}/${segment}`;
-          if (this.app.vault.getFolderByPath(built) === null) {
-            await this.app.vault.createFolder(built);
-          }
-        }
+        await ensureDir({ exists: async (p) => this.app.vault.getFolderByPath(p) !== null, mkdir: async (p) => { await this.app.vault.createFolder(p); } }, vaultDirname(vaultPath));
         const existing = this.app.vault.getFileByPath(vaultPath);
         if (existing === null) await this.app.vault.create(vaultPath, content);
         else await this.app.vault.modify(existing, content);

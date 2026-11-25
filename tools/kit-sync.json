@@ -1,10 +1,10 @@
 {
   "sources": {
     "obsidian-kit": {
-      "ref": "0.108.0"
+      "ref": "0.111.0"
     },
     "code-kit": {
-      "ref": "0.88.0"
+      "ref": "0.91.1"
     }
   },
   "targets": [
@@ -13,7 +13,8 @@
       "source": "obsidian-kit",
       "from": "src/pure",
       "modules": [
-        "frontmatter"
+        "frontmatter",
+        "vault-path"
       ],
       "rewrite": [
         [
@@ -36,7 +37,10 @@
         "secret-value",
         "rel-path",
         "split-list",
-        "error-message"
+        "error-message",
+        "ensure-dir",
+        "settings_schema",
+        "num"
       ]
     },
     {

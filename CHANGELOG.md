@@ -4,6 +4,9 @@ All notable changes to this plugin. Format: [Keep a Changelog](https://keepachan
 
 ## [Unreleased]
 
+### Changed
+- Kit pins move to obsidian-kit 0.111.0 and code-kit 0.91.1 (before: 0.108.0 and 0.88.0). Settings are read with `validateSettings` of the kit: a value of the wrong type falls back to its default, and the request timeout is kept between 5 and 120 seconds. Tags given as one comma-separated text are split with `splitList`, missing folders are made with `ensureDir`, error texts come from `errorMessage`. No other change in behaviour.
+
 ## [0.4.6] — 2026-11-24
 
 ### Fixed

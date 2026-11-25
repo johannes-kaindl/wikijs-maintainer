@@ -4,6 +4,7 @@
 // gebunden, ohne es zu brauchen.
 import { t } from "../vendor/kit/i18n";
 import type { AdoptOutcome, PullOutcome, PushOutcome } from "./sync-service";
+import { errorMessage } from "../vendor/kit/error-message";
 
 /** Eigene Methode, weil sie sowohl von den Commands (main.ts) als auch vom Push-Knopf
  *  der Status-Ansicht (status-view.ts) gebraucht wird (Important-Befund „Push/Pull in
@@ -77,7 +78,7 @@ export function describePullOutcome(outcome: PullOutcome, wikiPath: string): str
  *  ein brauchbarer Hinweis). Bei Auth und Zeitlimit ist sie es nicht — dort weiß der
  *  Client mehr über die Lage als der Server über den Nutzer. */
 export function describeError(err: unknown): string {
-  const message = err instanceof Error ? err.message : String(err);
+  const message = errorMessage(err);
   const kind = (err as { kind?: string } | null)?.kind;
   if (kind === "auth") return t("notice.authFailed");
   if (kind === "timeout") return t("notice.unreachable", message);

@@ -7,6 +7,7 @@ import type { RemotePage } from "../core/sync-plan";
 import {
   CREATE_PAGE, DELETE_PAGE, LIST_PAGES, MOVE_PAGE, PAGE_UPDATED_AT, SINGLE_PAGE, UNPUBLISH_PAGE, UPDATE_PAGE,
 } from "./queries";
+import { errorMessage } from "../vendor/kit/error-message";
 
 export interface WikiClientOptions {
   baseUrl: string;
@@ -109,7 +110,7 @@ export class WikiClient {
     try {
       raced = await withTimeout(work, this.opts.timeoutMs, window);
     } catch (err) {
-      throw new WikiError("network", err instanceof Error ? err.message : String(err));
+      throw new WikiError("network", errorMessage(err));
     }
     if (raced.timedOut) throw new WikiError("timeout", `Keine Antwort binnen ${this.opts.timeoutMs} ms`);
 
@@ -128,7 +129,7 @@ export class WikiClient {
     try {
       payload = res.json as { data?: T; errors?: { message: string }[] };
     } catch (err) {
-      throw new WikiError("network", err instanceof Error ? err.message : String(err));
+      throw new WikiError("network", errorMessage(err));
     }
     if (payload.errors && payload.errors.length > 0) {
       const message = payload.errors.map((e) => e.message).join("; ");

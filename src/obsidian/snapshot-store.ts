@@ -4,6 +4,7 @@
 import type { DataAdapter } from "obsidian";
 import { parseSnapshot, serializeSnapshot, type Snapshot } from "../core/snapshot";
 import { snapshotFileName } from "../core/paths";
+import { ensureDir } from "../vendor/kit/ensure-dir";
 
 export class SnapshotStore {
   private readonly vaultFolder: string;
@@ -38,7 +39,7 @@ export class SnapshotStore {
     if (!(await this.adapter.exists(this.legacyDir))) return;
     const legacy = (await this.adapter.list(this.legacyDir)).files.filter((f) => f.endsWith(".json"));
     if (legacy.length === 0) return;
-    if (!(await this.adapter.exists(this.dir))) await this.adapter.mkdir(this.dir);
+    await ensureDir(this.adapter, this.dir);
     for (const file of legacy) {
       await this.adapter.write(`${this.dir}/${file.slice(file.lastIndexOf("/") + 1)}`, await this.adapter.read(file));
     }
@@ -64,7 +65,7 @@ export class SnapshotStore {
   }
 
   async save(snapshot: Snapshot): Promise<void> {
-    if (!(await this.adapter.exists(this.dir))) await this.adapter.mkdir(this.dir);
+    await ensureDir(this.adapter, this.dir);
     await this.adapter.write(this.pathFor(snapshot.wikiPath), serializeSnapshot(snapshot));
   }
 

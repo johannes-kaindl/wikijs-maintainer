@@ -12,6 +12,7 @@ import { ANCHOR_KEY, anchorNeeded, wikiPathToVaultPath } from "../core/paths";
 import type { ConflictChoice } from "./conflict-modal";
 import type { RemovalChoice } from "./removal-modal";
 import { parseFrontmatter, serializeFrontmatter, type FmValue } from "../vendor/kit/frontmatter";
+import { errorMessage } from "../vendor/kit/error-message";
 
 /** Frontmatter-Block samt der Leerzeilen davor, die der Push vom Body abschneidet
  *  (`extractPageMeta`), unveraendert aus der lokalen Datei; leer ohne Frontmatter. */
@@ -258,7 +259,7 @@ export class SyncService {
           report.skippedEmbeds += meta.skippedEmbeds.length;
         }
       } catch (err) {
-        report.errors.push({ wikiPath: entry.wikiPath, message: err instanceof Error ? err.message : String(err) });
+        report.errors.push({ wikiPath: entry.wikiPath, message: errorMessage(err) });
       }
     }
     return report;
@@ -280,7 +281,7 @@ export class SyncService {
       await this.deps.store.remove(entry.wikiPath);
       report.removed++;
     } catch (err) {
-      report.errors.push({ wikiPath: entry.wikiPath, message: err instanceof Error ? err.message : String(err) });
+      report.errors.push({ wikiPath: entry.wikiPath, message: errorMessage(err) });
     }
   }
 
@@ -359,7 +360,7 @@ export class SyncService {
         if (existing === undefined) report.created++;
         else report.overwritten++;
       } catch (err) {
-        report.errors.push({ wikiPath: entry.wikiPath, message: err instanceof Error ? err.message : String(err) });
+        report.errors.push({ wikiPath: entry.wikiPath, message: errorMessage(err) });
       }
     }
     return report;
