@@ -1,28 +1,14 @@
 # Aufnahme-Vertrag — README-Bilder
 
-Dieser Ordner hält die Bilder, die `README.md` und `README.de.md` einbetten. Diese Datei
-ist der **Vertrag** dafür: welche Bilder es gibt, was jedes zeigen muss, in welcher Klasse
-es steht — und wie man sie reproduzierbar neu aufnimmt.
+Dieser Ordner hält die Bilder, die `README.md` und `README.de.md` einbetten. Diese Datei ist der **Vertrag** dafür: welche Bilder es gibt, was jedes zeigen muss, in welcher Klasse es steht — und wie man sie reproduzierbar neu aufnimmt.
 
-Geprüft wird der Vertrag automatisch: `readme_lint.py` (Workspace-Werkzeug) gleicht
-**Vertrag ↔ Dateien ↔ README-Einbettungen** in alle Richtungen ab.
+Geprüft wird der Vertrag automatisch: `readme_lint.py` (Workspace-Werkzeug) gleicht **Vertrag ↔ Dateien ↔ README-Einbettungen** in alle Richtungen ab.
 
 > Erstaufnahme (2026-08-18): bis dahin trug die README nur Badges — kein einziges Bild.
 
-> **Fund beim Aufnehmen:** Die Status-Ansicht listet ALLE Seiten der konfigurierten
-> Wiki-Instanz, nicht nur die im Sync-Ordner (`sync-plan.ts` nimmt `remote` ungefiltert
-> aus `listPages()` — jede Fremdseite ohne lokales Gegenstück erscheint als „Neu im
-> Wiki"). Ein Screenshot gegen eine Instanz mit echtem Inhalt zeigt also echte
-> Seitennamen. `overview.png` filtert deshalb VOR der Aufnahme im Render — jede Zeile
-> ohne `zz-shots` im Text wird aus dem DOM entfernt, bevor der Screenshot entsteht. Die
-> Daten selbst bleiben unangetastet, nur das Bild zeigt sie nicht. Kein Plugin-Fehler,
-> aber ein Punkt, den ein zweiter Aufnahme-Lauf gegen eine andere Instanz kennen muss.
+> **Fund beim Aufnehmen:** Die Status-Ansicht listet ALLE Seiten der konfigurierten Wiki-Instanz, nicht nur die im Sync-Ordner (`sync-plan.ts` nimmt `remote` ungefiltert aus `listPages()` — jede Fremdseite ohne lokales Gegenstück erscheint als „Neu im Wiki"). Ein Screenshot gegen eine Instanz mit echtem Inhalt zeigt also echte Seitennamen. `overview.png` filtert deshalb VOR der Aufnahme im Render — jede Zeile ohne `zz-shots` im Text wird aus dem DOM entfernt, bevor der Screenshot entsteht. Die Daten selbst bleiben unangetastet, nur das Bild zeigt sie nicht. Kein Plugin-Fehler, aber ein Punkt, den ein zweiter Aufnahme-Lauf gegen eine andere Instanz kennen muss.
 >
-> **Zweiter Fund:** der erste `settings.png`-Lauf zeigte die echte Wiki-URL UND den
-> Anfang des echten API-Schlüssels — beides original sichtbar, weil die Einstellungen
-> einfach den laufenden Plugin-Zustand fotografieren. Der Treiber setzt seither
-> `baseUrl`/`apiKey` unmittelbar vor dieser einen Aufnahme auf Platzhalter (letzter
-> Schritt im Lauf, kein weiterer Zustand braucht danach echte Zugangsdaten).
+> **Zweiter Fund:** der erste `settings.png`-Lauf zeigte die echte Wiki-URL UND den Anfang des echten API-Schlüssels — beides original sichtbar, weil die Einstellungen einfach den laufenden Plugin-Zustand fotografieren. Der Treiber setzt seither `baseUrl`/`apiKey` unmittelbar vor dieser einen Aufnahme auf Platzhalter (letzter Schritt im Lauf, kein weiterer Zustand braucht danach echte Zugangsdaten).
 
 ## Bilder
 
@@ -52,8 +38,6 @@ npm run shots:check                                      # Standard-Konformität
 
 ## Was der Lauf voraussetzt
 
-- Ein gebautes Plugin (`npm run build`) — der Vault zeigt den Stand, der gerade geändert
-  wird, nicht den letzten Release.
+- Ein gebautes Plugin (`npm run build`) — der Vault zeigt den Stand, der gerade geändert wird, nicht den letzten Release.
 - Eine Zweitinstanz mit `--remote-debugging-port=<port>` und dem Aufnahme-Vault (der Treiber bestätigt den Trust-Dialog selbst).
-- Netzwerkzugriff auf die konfigurierte Wiki.js-Instanz für `overview.png`,
-  `conflict-modal.png` und `removal-modal.png` — nur `settings.png` kommt ohne aus.
+- Netzwerkzugriff auf die konfigurierte Wiki.js-Instanz für `overview.png`, `conflict-modal.png` und `removal-modal.png` — nur `settings.png` kommt ohne aus.

@@ -1,7 +1,6 @@
 # Contributing
 
-Danke fürs Mitwirken! Dieses Repo folgt der Workspace-Leitkonvention
-(`../_docs/CONVENTIONS.md`). Kurzfassung:
+Danke fürs Mitwirken! Dieses Repo folgt der Workspace-Leitkonvention (`../_docs/CONVENTIONS.md`). Kurzfassung:
 
 ## Branch-Modell (CORE-GIT-02)
 - `main` ist immer grün. Feature-Arbeit in `feat/<name>`-Branches, Merge via `git merge --no-ff`.
@@ -9,8 +8,7 @@ Danke fürs Mitwirken! Dieses Repo folgt der Workspace-Leitkonvention
 
 ## Commits (CORE-GIT-04/05/06)
 - **Conventional Commits:** `feat|fix|docs|chore|refactor|test(scope): …` (Beschreibung darf Deutsch sein).
-- Bei substanziellem AI-Beitrag Trailer anfügen:
-  `Co-Authored-By: Claude Opus <Version> (1M context) <noreply@anthropic.com>`
+- Bei substanziellem AI-Beitrag Trailer anfügen: `Co-Authored-By: Claude Opus <Version> (1M context) <noreply@anthropic.com>`
 - **Nur berührte Dateien stagen — nie `git add -A`.**
 
 ## Tags & Remotes (CORE-GIT-01/03)
