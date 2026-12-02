@@ -20,13 +20,4 @@ export default [
       },
     },
   },
-  {
-    // display() ist ab 1.13 deprecated; minAppVersion ist 1.8.7, der Fallback-Pfad
-    // des Kit-Walkers ist deshalb bewusst noetig. confirm.ts ist verbatim aus
-    // obsidian-kit vendored (nie von Hand editieren).
-    files: ["src/obsidian/settings.ts", "src/vendor/kit-obsidian/confirm.ts"],
-    rules: {
-      "@typescript-eslint/no-deprecated": "off",
-    },
-  },
 ];
