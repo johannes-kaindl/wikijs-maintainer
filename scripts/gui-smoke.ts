@@ -281,6 +281,24 @@ async function einstellungsBilder(cdp: Cdp, port: number, vault: string, ordner:
   return mobil;
 }
 
+/** Bilder der Status-Ansicht (Hauptansicht) hell und dunkel; die Einstellungen müssen zu sein. */
+async function ansichtBilder(cdp: Cdp, ordner: string): Promise<void> {
+  await cdp.evaluate(`
+    await app.commands.executeCommandById(${JSON.stringify(`${PLUGIN_ID}:show-sync-status`)});
+    app.workspace.rightSplit.expand();
+    const leaf = app.workspace.getLeavesOfType(${JSON.stringify(STATUS_VIEW)})[0];
+    await app.workspace.revealLeaf(leaf);
+    await leaf.view.refresh();
+    return true;
+  `);
+  for (const [name, schema] of [["hell", "moonstone"], ["dunkel", "obsidian"]] as const) {
+    await clearNotices(cdp);
+    await cdp.evaluate(`app.changeTheme(${JSON.stringify(schema)}); await new Promise((r) => setTimeout(r, 600)); return true;`);
+    writeFileSync(join(ordner, `ansicht-desktop-${name}.png`), await capture(cdp, undefined, 1, { sichtbarPruefen: false }));
+  }
+  await cdp.evaluate(`app.changeTheme("moonstone"); return true;`);
+}
+
 async function main(): Promise<void> {
   const args = parseArgs(process.argv.slice(2));
   const portRaw = args.value("port");
@@ -1135,6 +1153,7 @@ async function main(): Promise<void> {
     const bilder = args.value("bilder");
     if (bilder) cdp = await einstellungsBilder(cdp, port, vault, bilder);
     await schliesseEinstellungen(cdp);
+    if (bilder) await ansichtBilder(cdp, bilder);
 
   } finally {
     await zustand.schliesse();
