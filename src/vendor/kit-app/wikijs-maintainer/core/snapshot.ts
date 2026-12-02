@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.116.0, src/apps/wikijs-maintainer/core/snapshot.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.117.0, src/apps/wikijs-maintainer/core/snapshot.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Snapshot einer gesyncten Seite. Drei Teile, weil die Transformation einweg ist:
 // `raw` beantwortet "lokal geaendert?" (gegen den heutigen Dateiinhalt), `pushed`
 // beantwortet "was steht drueben, wenn niemand am Wiki war", und `remoteUpdatedAt`

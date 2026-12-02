@@ -5,7 +5,7 @@ All notable changes to this plugin. Format: [Keep a Changelog](https://keepachan
 ## [Unreleased]
 
 ### Changed
-- The plugin's code now lives in obsidian-kit (app `wikijs-maintainer`); the plugin vendors it. Nothing changes in what you see or in your settings and sync snapshots.
+- The plugin's code now lives in obsidian-kit (app `wikijs-maintainer`); the plugin vendors it. Nothing changes in what you see or in your settings and sync snapshots. Kit pins move to obsidian-kit 0.117.0 (code-kit stays 0.97.0).
 
 ## [0.5.0] — 2026-12-02
 

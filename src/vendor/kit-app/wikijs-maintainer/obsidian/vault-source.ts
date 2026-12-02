@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.116.0, src/apps/wikijs-maintainer/obsidian/vault-source.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.117.0, src/apps/wikijs-maintainer/obsidian/vault-source.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Vault-Ordner → LocalPage[]. Der einzige Ort, an dem Datei-I/O auf die pure
 // Transformation trifft.
 import type { TFile, Vault } from "obsidian";

@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.116.0, src/apps/wikijs-maintainer/core/sync-plan.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.117.0, src/apps/wikijs-maintainer/core/sync-plan.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Die Zustandsmaschine aus Spec § 3. Pure und ohne I/O: sie bekommt drei Listen und
 // gibt eine Liste zurueck. Genau deshalb ist jede Zeile der Spec-Tabelle ein Test,
 // der in Millisekunden laeuft — ohne Wiki, ohne Vault, ohne Obsidian.

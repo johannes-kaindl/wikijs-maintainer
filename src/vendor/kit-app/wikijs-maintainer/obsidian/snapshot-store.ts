@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.116.0, src/apps/wikijs-maintainer/obsidian/snapshot-store.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.117.0, src/apps/wikijs-maintainer/obsidian/snapshot-store.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Snapshots als Einzeldateien im Plugin-Datenordner (Spec § 2): data.json bleibt den
 // Settings vorbehalten, und ein defekter Snapshot reisst nicht den Bestand mit —
 // loadAll ueberspringt ihn, statt zu werfen.
