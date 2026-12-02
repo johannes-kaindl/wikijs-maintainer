@@ -139,6 +139,18 @@ describe("snapshotFileName", () => {
   it("unterscheidet verschiedene Pfade", () => {
     expect(snapshotFileName("a/b")).not.toBe(snapshotFileName("a/c"));
   });
+
+  // Datenvertrag: die Namen liegen auf der Platte. Werte aus der frueheren eigenen FNV-1a-Schleife (vor dem Wechsel auf
+  // code-kit `fnv1a32Hex`) berechnet; wer sie aendert, verliert jeden vorhandenen Snapshot.
+  it.each([
+    ["netzwerk/dns", "a0903fdd.json"],
+    ["a/b", "3a8e75c1.json"],
+    ["home", "d2c8c28e.json"],
+    ["übersicht/ß-𝄞", "8f2aa124.json"],
+    ["", "811c9dc5.json"],
+  ])("haelt den gespeicherten Namen fuer %j", (wikiPath, file) => {
+    expect(snapshotFileName(wikiPath)).toBe(file);
+  });
 });
 
 describe("Pfad-Anker (wiki_path im Frontmatter)", () => {

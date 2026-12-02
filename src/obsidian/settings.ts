@@ -1,20 +1,9 @@
-// Zweigleisige Settings — EINE Wahrheit fuer beide Renderpfade.
-//
-// Ab Obsidian 1.13 fragt der Host `getSettingDefinitions()` ab und ruft `display()`
-// nie; nur so erscheinen die Settings in der Settings-Suche. Die `minAppVersion`
-// dieses Plugins ist 1.8.7, dort gibt es die deklarative API nicht — der Host ruft
-// `display()`.
-//
-// Deshalb ist `getSettingDefinitions()` die einzige Definition, und `display()`
-// zeichnet DIESELBE Struktur mit dem Kit-Walker (klassische `Setting`-API) nach.
-// Kein zweiter Definitionsbaum, der auseinanderlaufen kann.
-//
-// Muster wörtlich übernommen aus `koda-agent/src/obsidian/settings.ts`.
+// Die Einstellungsseite ist deklarativ (`getSettingDefinitions()`, Floor 1.15.1): der Host zeichnet
+// daraus und fuehrt die Zeilen in seiner Settings-Suche. Ein eigenes `display()` gibt es nicht.
 
 import { PluginSettingTab, type App, type Setting, type SettingDefinitionItem } from "obsidian";
 import { t } from "../vendor/kit/i18n";
 import { githubHelpUrls, helpSettingDefinition } from "../vendor/kit-obsidian/help-setting";
-import { renderSettingDefinitions } from "../vendor/kit-obsidian/settings_walker";
 import {
   TIMEOUT_SEC_MAX,
   TIMEOUT_SEC_MIN,
@@ -33,7 +22,7 @@ export class WikijsSettingsTab extends PluginSettingTab {
 
   getSettingDefinitions(): SettingDefinitionItem<keyof WikijsSettings>[] {
     return [
-      // §8 Hilfe-Zeile: erstes Element; der Walker-Fallback zeichnet sie auch fuer Obsidian < 1.13.
+      // §8 Hilfe-Zeile: erstes Element.
       helpSettingDefinition({
         ...githubHelpUrls("wikijs-maintainer"),
         texts: {
@@ -56,7 +45,7 @@ export class WikijsSettingsTab extends PluginSettingTab {
         aliases: ["api key", "api-key", "apikey", "token", "bearer", "schluessel", "schlüssel"],
         // Hatch statt Control: die deklarative API kennt keinen Passwort-Typ
         // (`SettingTextControl` traegt nur `type: 'text'` und `placeholder`). Maskieren geht nur
-        // ueber `inputEl`. `display()` (Walker, Obsidian < 1.13) ruft dieselbe Hatch.
+        // ueber `inputEl`.
         render: (setting: Setting) => {
           setting.addText((tx) => {
             tx.inputEl.type = "password";
@@ -114,11 +103,5 @@ export class WikijsSettingsTab extends PluginSettingTab {
   async setControlValue(key: string, value: unknown): Promise<void> {
     (this.plugin.settings as unknown as Record<string, unknown>)[key] = value;
     await this.plugin.saveSettings();
-  }
-
-  // Fallback-Pfad fuer Obsidian < 1.13: dieselbe Definition, klassisch gezeichnet.
-  display(): void {
-    this.containerEl.empty();
-    renderSettingDefinitions(this.containerEl, this.getSettingDefinitions(), this, this.app);
   }
 }

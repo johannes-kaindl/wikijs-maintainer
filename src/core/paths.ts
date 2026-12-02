@@ -3,6 +3,7 @@
 // beide Richtungen deterministisch sein: derselbe Vault-Pfad ergibt ueber Jahre
 // denselben Wiki-Pfad, sonst zeigt jeder Snapshot ins Leere.
 
+import { fnv1a32Hex } from "../vendor/kit/fnv1a";
 import { parseFrontmatter } from "../vendor/kit/frontmatter";
 import { checkRelPath } from "../vendor/kit/rel-path";
 import { slugify } from "../vendor/kit/slug";
@@ -116,14 +117,9 @@ export function findSlugCollisions(vaultPaths: string[], syncRoot: string, ancho
     .map(([wikiPath, paths]) => ({ wikiPath, vaultPaths: paths }));
 }
 
-/** Dateiname des Snapshots zu einem Wiki-Pfad: FNV-1a-32 als 8 Hex-Stellen.
+/** Dateiname des Snapshots zu einem Wiki-Pfad: FNV-1a-32 (code-kit `fnv1a32Hex`) als 8 Hex-Stellen.
  *  Hash statt Pfad, weil `/` im Dateinamen nicht geht und eine Ersetzungs-Regel
  *  (`/`→`__`) selbst wieder kollidieren kann. Der Klartext-Pfad steht im JSON. */
 export function snapshotFileName(wikiPath: string): string {
-  let hash = 0x811c9dc5;
-  for (let i = 0; i < wikiPath.length; i++) {
-    hash ^= wikiPath.charCodeAt(i);
-    hash = Math.imul(hash, 0x01000193) >>> 0;
-  }
-  return `${hash.toString(16).padStart(8, "0")}.json`;
+  return `${fnv1a32Hex(wikiPath)}.json`;
 }

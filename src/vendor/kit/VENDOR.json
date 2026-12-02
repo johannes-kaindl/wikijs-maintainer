@@ -1,11 +1,11 @@
 {
   "source": "obsidian-kit",
-  "version": "0.111.0",
-  "sha": "3ba6442",
-  "code_kit_version": "0.91.1",
+  "version": "0.116.0",
+  "sha": "bca2434",
+  "code_kit_version": "0.97.0",
   "vendored": "frontmatter.ts, vault-path.ts",
   "note": "Verbatim snapshot aus ZWEI Quellen (obsidian-kit + code-kit); welche Datei woher stammt, sagt ihr eigener Kopf. Never hand-edit. Pins in tools/kit-sync.json, re-vendor via tools/sync-kit.sh (zentrales kit-sync im Dach). kit-obsidian/ und tests/vendor/kit/ siehe deren VENDOR.json.",
-  "code_kit_sha": "512aa5c",
-  "code_kit_vendored": "settings.ts, i18n.ts, timeout.ts, diff.ts, secrets.ts, slug.ts, secret-value.ts, rel-path.ts, split-list.ts, error-message.ts, ensure-dir.ts, settings_schema.ts, num.ts",
+  "code_kit_sha": "d472452",
+  "code_kit_vendored": "settings.ts, i18n.ts, timeout.ts, diff.ts, secrets.ts, slug.ts, secret-value.ts, rel-path.ts, split-list.ts, error-message.ts, ensure-dir.ts, settings_schema.ts, num.ts, fnv1a.ts, redact.ts, is-record.ts, fold-case.ts, regexp-escape.ts",
   "license": "AGPL-3.0-or-later"
 }

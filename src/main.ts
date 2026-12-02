@@ -18,7 +18,7 @@ import { API_KEY_SECRET_ID } from "./core/settings-types";
 import { loadSecretValue, persistSecretValue } from "./vendor/kit/secret-value";
 import { obsidianSecretStore, secretStorageAvailable } from "./vendor/kit-obsidian/secrets";
 import { confirmAction } from "./vendor/kit-obsidian/confirm";
-import { ensureDir } from "./vendor/kit/ensure-dir";
+import { ensureVaultFolder } from "./vendor/kit-obsidian/vault-folder";
 import { vaultDirname } from "./vendor/kit/vault-path";
 
 /** Einstiegspunkt. Bewusst duenn: Commands und Wiring kommen mit den
@@ -34,8 +34,8 @@ export default class WikijsMaintainerPlugin extends Plugin {
     setLang(pickLang(getLanguage()));
 
     this.settings = mergeWikijsSettings(await this.loadData());
-    // Der API-Schluessel gehoert in Obsidians Schluesselbund (garantiert ab minAppVersion
-    // 1.11.4), nicht in data.json (Klartext, wandert mit jedem Vault-Sync). Ein Altwert aus
+    // Der API-Schluessel gehoert in Obsidians Schluesselbund (seit minAppVersion 1.15.1
+    // immer da), nicht in data.json (Klartext, wandert mit jedem Vault-Sync). Ein Altwert aus
     // data.json wird beim ersten Laden hinuebergeschrieben und dort geleert; im Speicher steht
     // er weiterhin, damit die Netzwege ihn wie bisher unter `settings.apiKey` finden.
     const apiKeyLoad = loadSecretValue(this.settings.apiKey, this.secretStore(), API_KEY_SECRET_ID);
@@ -175,11 +175,15 @@ export default class WikijsMaintainerPlugin extends Plugin {
           remoteText: remoteContent,
         }),
       askRemoval: (wikiPath) => askRemoval(this.app, wikiPath),
-      // Fehlende Ordner samt Eltern über code-kit ensureDir, mkdir über vault.createFolder: der Vault kennt sie sofort, bevor vault.create schreibt.
+      // Fehlende Ordner samt Eltern über das Kit (`ensureVaultFolder`, mkdir über vault.createFolder: der Vault kennt sie sofort, bevor vault.create schreibt).
+      // Ein Ordner, den es in anderer Groß-/Kleinschreibung schon gibt, wird weiterverwendet: geschrieben wird in den gemeldeten Pfad. Upsert, der Pfad ist der Schlüssel der Seite.
       writeNote: async (vaultPath: string, content: string): Promise<void> => {
-        await ensureDir({ exists: async (p) => this.app.vault.getFolderByPath(p) !== null, mkdir: async (p) => { await this.app.vault.createFolder(p); } }, vaultDirname(vaultPath));
-        const existing = this.app.vault.getFileByPath(vaultPath);
-        if (existing === null) await this.app.vault.create(vaultPath, content);
+        const folder = await ensureVaultFolder(this.app, vaultDirname(vaultPath));
+        if (!folder.ok) throw new Error(folder.message);
+        const name = vaultPath.slice(vaultPath.lastIndexOf("/") + 1);
+        const target = folder.path === "" ? name : `${folder.path}/${name}`;
+        const existing = this.app.vault.getFileByPath(target);
+        if (existing === null) await this.app.vault.create(target, content);
         else await this.app.vault.modify(existing, content);
       },
     });

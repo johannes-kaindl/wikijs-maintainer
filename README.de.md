@@ -19,7 +19,7 @@ Obsidian-Plugin, das Notizen aus **einem** Ordner deines Vaults über die GraphQ
 
 ## Voraussetzungen
 
-- Obsidian 1.11.4 oder neuer.
+- Obsidian 1.15.1 oder neuer.
 - Eine **Wiki.js-2.x**-Instanz, die über HTTPS erreichbar ist.
 - Einen API-Schlüssel aus einer Wiki.js-Gruppe mit **Schreibrecht auf Seiten** (Administration → Gruppen → API-Zugriff).
 

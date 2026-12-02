@@ -1,10 +1,10 @@
 {
   "sources": {
     "obsidian-kit": {
-      "ref": "0.111.0"
+      "ref": "0.116.0"
     },
     "code-kit": {
-      "ref": "0.91.1"
+      "ref": "0.97.0"
     }
   },
   "targets": [
@@ -40,7 +40,12 @@
         "error-message",
         "ensure-dir",
         "settings_schema",
-        "num"
+        "num",
+        "fnv1a",
+        "redact",
+        "is-record",
+        "fold-case",
+        "regexp-escape"
       ]
     },
     {
@@ -62,7 +67,9 @@
       "source": "obsidian-kit",
       "from": "src/obsidian",
       "modules": [
-        "secrets"
+        "secrets",
+        "request",
+        "vault-folder"
       ],
       "rewrite": [
         [

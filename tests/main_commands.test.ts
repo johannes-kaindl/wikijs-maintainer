@@ -279,12 +279,22 @@ describe("Fehler nennen ihre Art, nicht ihren Wortlaut", () => {
 // buildService() zusammensetzt; er wird hier ueber genau diesen Weg geholt, damit der
 // Test die echte Verdrahtung prueft und nicht eine nachgebaute.
 describe("writeNote-Adapter (Pull schreibt in den Vault)", () => {
-  function vaultDouble(plugin: WikijsMaintainerPlugin, existingFile: unknown = null) {
+  function vaultDouble(plugin: WikijsMaintainerPlugin, existingFile: unknown = null, vorhanden: Record<string, "folder" | "file"> = {}) {
     const createdFolders: string[] = [];
-    const knownFolders = new Set<string>();
+    const disk = new Map<string, "folder" | "file">(Object.entries(vorhanden));
     const vault = (plugin as unknown as { app: { vault: Record<string, unknown> } }).app.vault;
-    vault.getFolderByPath = vi.fn((p: string) => (knownFolders.has(p) ? {} : null));
-    vault.createFolder = vi.fn(async (p: string) => { createdFolders.push(p); knownFolders.add(p); });
+    const find = (p: string, sensitive?: boolean): string | undefined =>
+      [...disk.keys()].find((k) => (sensitive === true ? k === p : k.toLowerCase() === p.toLowerCase()));
+    Object.assign(vault.adapter as Record<string, unknown>, {
+      exists: vi.fn(async (p: string, sensitive?: boolean) => find(p, sensitive) !== undefined),
+      stat: vi.fn(async (p: string) => { const k = find(p); return k === undefined ? null : { type: disk.get(k) }; }),
+      list: vi.fn(async (p: string) => {
+        const prefix = p === "/" ? "" : `${p}/`;
+        const kinder = [...disk].filter(([k]) => k.startsWith(prefix) && !k.slice(prefix.length).includes("/"));
+        return { folders: kinder.filter(([, a]) => a === "folder").map(([k]) => k), files: kinder.filter(([, a]) => a === "file").map(([k]) => k) };
+      }),
+    });
+    vault.createFolder = vi.fn(async (p: string) => { createdFolders.push(p); disk.set(p, "folder"); });
     vault.getFileByPath = vi.fn(() => existingFile);
     vault.create = vi.fn(async () => makeFile());
     vault.modify = vi.fn(async () => undefined);
@@ -311,6 +321,22 @@ describe("writeNote-Adapter (Pull schreibt in den Vault)", () => {
     const { vault } = vaultDouble(plugin, existing);
     await writeNoteOf(plugin)("_published/A.md", "neuer Inhalt");
     expect(vault.modify).toHaveBeenCalledWith(existing, "neuer Inhalt");
+    expect(vault.create).not.toHaveBeenCalled();
+  });
+
+  // Ein Ordner in anderer Schreibung zaehlt: macOS legt keinen zweiten an, der Vault-Index kennt nur eine Schreibung.
+  it("schreibt in den vorhandenen Ordner, wenn er anders geschrieben ist", async () => {
+    const plugin = makePlugin(true);
+    const { createdFolders, vault } = vaultDouble(plugin, null, { "_published": "folder", "_published/Netzwerk": "folder" });
+    await writeNoteOf(plugin)("_published/netzwerk/dns.md", "Inhalt");
+    expect(createdFolders).toEqual([]);
+    expect(vault.create).toHaveBeenCalledWith("_published/Netzwerk/dns.md", "Inhalt");
+  });
+
+  it("wirft, wenn eine Datei auf dem Ordnerweg liegt, statt darunter zu schreiben", async () => {
+    const plugin = makePlugin(true);
+    const { vault } = vaultDouble(plugin, null, { "_published": "folder", "_published/Netzwerk": "file" });
+    await expect(writeNoteOf(plugin)("_published/Netzwerk/dns.md", "Inhalt")).rejects.toThrow("a file is in the way");
     expect(vault.create).not.toHaveBeenCalled();
   });
 });

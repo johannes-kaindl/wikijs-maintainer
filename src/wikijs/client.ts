@@ -1,13 +1,11 @@
 // GraphQL-Transport ueber requestUrl (Spec: alles im Plugin, keine externen Helfer).
-// requestUrl kennt weder Timeout noch Abort — deshalb laeuft JEDER Aufruf durch
-// withTimeout aus dem Kit, mit window als Timer-Port.
-import { requestUrl } from "obsidian";
-import { withTimeout } from "../vendor/kit/timeout";
+// requestUrl kennt weder Timeout noch Abort — deshalb laeuft JEDER Aufruf durch das
+// Kit-`requestWithTimeout` (Frist, Fehler als Wert, auch ein synchroner Wurf, Token in Meldungen geschwaerzt).
+import { requestWithTimeout } from "../vendor/kit-obsidian/request";
 import type { RemotePage } from "../core/sync-plan";
 import {
   CREATE_PAGE, DELETE_PAGE, LIST_PAGES, MOVE_PAGE, PAGE_UPDATED_AT, SINGLE_PAGE, UNPUBLISH_PAGE, UPDATE_PAGE,
 } from "./queries";
-import { errorMessage } from "../vendor/kit/error-message";
 
 export interface WikiClientOptions {
   baseUrl: string;
@@ -97,40 +95,30 @@ export class WikiClient {
         "API-Schlüssel enthält Zeichen außerhalb Latin-1 — Header-Werte sind ByteStrings.",
       );
     }
-    const work = requestUrl({
-      url: this.endpoint,
-      method: "POST",
-      contentType: "application/json",
-      headers: { Authorization: `Bearer ${this.opts.token}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ query, variables }),
-      throw: false,
-    });
-
-    let raced;
-    try {
-      raced = await withTimeout(work, this.opts.timeoutMs, window);
-    } catch (err) {
-      throw new WikiError("network", errorMessage(err));
+    const res = await requestWithTimeout(
+      {
+        url: this.endpoint,
+        method: "POST",
+        contentType: "application/json",
+        headers: { Authorization: `Bearer ${this.opts.token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ query, variables }),
+      },
+      { timeoutMs: this.opts.timeoutMs },
+    );
+    if (!res.ok) {
+      if (res.kind === "timeout") throw new WikiError("timeout", `Keine Antwort binnen ${this.opts.timeoutMs} ms`);
+      if (res.status === 401 || res.status === 403) throw new WikiError("auth", res.message);
+      throw new WikiError("network", res.message);
     }
-    if (raced.timedOut) throw new WikiError("timeout", `Keine Antwort binnen ${this.opts.timeoutMs} ms`);
 
-    const res = raced.value;
-    if (res.status === 401 || res.status === 403) throw new WikiError("auth", `HTTP ${res.status}`);
-    if (res.status >= 400) throw new WikiError("network", `HTTP ${res.status}`);
-
-    // res.json ist im echten requestUrl ein lazy parsender Getter — bei dieser
-    // Instanz (hinter Caddy) ist eine HTML-Fehlerseite bei 200 (Proxy schluckt
-    // einen 502 vom neustartenden Container) der Normalfall einer Stoerung, nicht
-    // die Ausnahme. Der Zugriff darf deshalb nicht ungeschuetzt bleiben: ein
-    // roher SyntaxError wuerde die Zusage "Fehler sind normalisiert" brechen.
-    // kind="network", nicht "graphql": die Antwort ist gar keine GraphQL-Antwort
-    // (kein gueltiges JSON), sondern ein Transportweg-Problem vor der GraphQL-Ebene.
-    let payload: { data?: T; errors?: { message: string }[] };
-    try {
-      payload = res.json as { data?: T; errors?: { message: string }[] };
-    } catch (err) {
-      throw new WikiError("network", errorMessage(err));
-    }
+    // Bei dieser Instanz (hinter Caddy) ist eine HTML-Fehlerseite bei 200 (Proxy schluckt
+    // einen 502 vom neustartenden Container) der Normalfall einer Stoerung, nicht die
+    // Ausnahme. `json()` des Kits wirft nie. kind="network", nicht "graphql": die Antwort
+    // ist gar keine GraphQL-Antwort (kein gueltiges JSON), sondern ein Transportweg-Problem
+    // vor der GraphQL-Ebene.
+    const body = res.json();
+    if (!body.ok) throw new WikiError("network", body.message);
+    const payload = body.value as { data?: T; errors?: { message: string }[] };
     if (payload.errors && payload.errors.length > 0) {
       const message = payload.errors.map((e) => e.message).join("; ");
       // Wiki.js meldet fehlende Berechtigung NICHT ueber den HTTP-Status, sondern mit

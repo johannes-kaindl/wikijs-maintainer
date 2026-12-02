@@ -5,7 +5,12 @@ All notable changes to this plugin. Format: [Keep a Changelog](https://keepachan
 ## [Unreleased]
 
 ### Changed
-- Kit pins move to obsidian-kit 0.111.0 and code-kit 0.91.1 (before: 0.108.0 and 0.88.0). Settings are read with `validateSettings` of the kit: a value of the wrong type falls back to its default, and the request timeout is kept between 5 and 120 seconds. Tags given as one comma-separated text are split with `splitList`, missing folders are made with `ensureDir`, error texts come from `errorMessage`. No other change in behaviour.
+- **The plugin now requires Obsidian 1.15.1 or newer** (before: 1.11.4). On an older version Obsidian keeps offering the last release that fits it. The settings page is drawn from Obsidian's declarative settings only.
+- Kit pins move to obsidian-kit 0.116.0 and code-kit 0.97.0 (before: 0.108.0 and 0.88.0). Settings are read with `validateSettings` of the kit: a value of the wrong type falls back to its default, and the request timeout is kept between 5 and 120 seconds. Tags given as one comma-separated text are split with `splitList`.
+- Requests to the wiki go through the kit's `requestWithTimeout`: if a network error message ever quoted the API key, the key is masked before the message is shown.
+
+### Fixed
+- **Pulling or importing into a folder whose capitalisation differs from the wiki path** (wiki `netzwerk/dns`, vault folder `Netzwerk`) writes into the folder you already have, instead of asking Obsidian for a second folder in lower case. A file that lies where a folder is needed is reported as the error of that page.
 
 ## [0.4.6] — 2026-11-24
 

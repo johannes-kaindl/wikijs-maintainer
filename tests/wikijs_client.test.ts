@@ -11,10 +11,10 @@ installWindowTimers();
 
 const OPTS = { baseUrl: "https://wiki.example.org/", token: "K", locale: "de", timeoutMs: 5000 };
 
+const antwort = (body: unknown, status = 200): { status: number; text: string } => ({ status, text: JSON.stringify(body) });
+
 function reply(body: unknown, status = 200): void {
-  (requestUrl as unknown as MockFn).mockImplementation(() =>
-    Promise.resolve({ status, json: body, text: JSON.stringify(body) }),
-  );
+  (requestUrl as unknown as MockFn).mockImplementation(() => Promise.resolve(antwort(body, status)));
 }
 
 describe("WikiClient", () => {
@@ -140,6 +140,29 @@ describe("WikiClient", () => {
     await expect(client.listPages()).rejects.toMatchObject({ kind: "timeout" });
   });
 
+  it("faengt auch einen synchronen Wurf von requestUrl als kind=network", async () => {
+    (requestUrl as unknown as MockFn).mockImplementation(() => {
+      throw new Error("invalid URL");
+    });
+    await expect(new WikiClient(OPTS).listPages()).rejects.toMatchObject({ kind: "network" });
+  });
+
+  it("schwaerzt den API-Schluessel in der Meldung eines Netzfehlers", async () => {
+    const token = "geheim-0123456789";
+    (requestUrl as unknown as MockFn).mockImplementation(() => Promise.reject(new Error(`refused Bearer ${token}`)));
+    await expect(new WikiClient({ ...OPTS, token }).listPages()).rejects.toMatchObject({
+      kind: "network",
+      message: expect.not.stringContaining(token),
+    });
+  });
+
+  it("wirft kind=auth bei 403 und kind=network bei 502", async () => {
+    reply({}, 403);
+    await expect(new WikiClient(OPTS).listPages()).rejects.toMatchObject({ kind: "auth", message: "HTTP 403" });
+    reply({}, 502);
+    await expect(new WikiClient(OPTS).listPages()).rejects.toMatchObject({ kind: "network", message: "HTTP 502" });
+  });
+
   it("wirft kind=network, wenn requestUrl selbst fehlschlaegt", async () => {
     (requestUrl as unknown as MockFn).mockImplementation(() => Promise.reject(new Error("ECONNREFUSED")));
     await expect(new WikiClient(OPTS).listPages()).rejects.toMatchObject({ kind: "network" });
@@ -161,20 +184,9 @@ describe("WikiClient", () => {
   });
 
   it("normalisiert einen nicht-JSON-Antwortkoerper (z.B. Proxy-Fehlerseite bei 200) zu WikiError", async () => {
-    // Obsidians echtes requestUrl legt .json als lazy parsenden Getter aus. Eine
-    // 502-HTML-Seite hinter Caddy bei neustartendem Container ist der Normalfall
-    // dieser Instanz, nicht die Ausnahme — der Getter wirft dann SyntaxError statt
-    // ein Objekt zu liefern. Der vendorte Mock bildet .json sonst als vorgefertigte
-    // Eigenschaft nach, deshalb hier bewusst ein eigener werfender Getter.
-    (requestUrl as unknown as MockFn).mockImplementation(() =>
-      Promise.resolve({
-        status: 200,
-        get json() {
-          throw new SyntaxError("Unexpected token < in JSON at position 0");
-        },
-        text: "<html>502 Bad Gateway</html>",
-      }),
-    );
+    // Eine 502-HTML-Seite hinter Caddy bei neustartendem Container ist der Normalfall
+    // dieser Instanz, nicht die Ausnahme: der Koerper ist kein JSON.
+    (requestUrl as unknown as MockFn).mockImplementation(() => Promise.resolve({ status: 200, text: "<html>502 Bad Gateway</html>" }));
     await expect(new WikiClient(OPTS).listPages()).rejects.toMatchObject({ kind: "network" });
   });
 
@@ -217,16 +229,10 @@ describe("WikiClient.unpublishPage — Wiki.js verlangt content und tags", () =>
       const body = JSON.parse(opts.body) as { query: string; variables: Record<string, unknown> };
       calls.push(body.variables);
       if (body.query.includes("single")) {
-        return Promise.resolve({
-          status: 200,
-          json: { data: { pages: { single: { id: 5, path: "a", title: "T", description: "",
-            content: "der aktuelle Wiki-Text", updatedAt: "T1", tags: [{ tag: "eins" }, { tag: "zwei" }] } } } },
-        });
+        return Promise.resolve(antwort({ data: { pages: { single: { id: 5, path: "a", title: "T", description: "",
+            content: "der aktuelle Wiki-Text", updatedAt: "T1", tags: [{ tag: "eins" }, { tag: "zwei" }] } } } }));
       }
-      return Promise.resolve({
-        status: 200,
-        json: { data: { pages: { update: { responseResult: { succeeded: true }, page: { updatedAt: "T2" } } } } },
-      });
+      return Promise.resolve(antwort({ data: { pages: { update: { responseResult: { succeeded: true }, page: { updatedAt: "T2" } } } } }));
     });
 
     await new WikiClient(OPTS).unpublishPage(5);
@@ -240,17 +246,11 @@ describe("WikiClient.unpublishPage — Wiki.js verlangt content und tags", () =>
     (requestUrl as unknown as MockFn).mockImplementation((opts: { body: string }) => {
       const body = JSON.parse(opts.body) as { query: string; variables: Record<string, unknown> };
       if (body.query.includes("single")) {
-        return Promise.resolve({
-          status: 200,
-          json: { data: { pages: { single: { id: 5, path: "a", title: "T", description: "",
-            content: "INZWISCHEN IM WIKI GEAENDERT", updatedAt: "T9", tags: [] } } } },
-        });
+        return Promise.resolve(antwort({ data: { pages: { single: { id: 5, path: "a", title: "T", description: "",
+            content: "INZWISCHEN IM WIKI GEAENDERT", updatedAt: "T9", tags: [] } } } }));
       }
       updateContent = body.variables.content;
-      return Promise.resolve({
-        status: 200,
-        json: { data: { pages: { update: { responseResult: { succeeded: true }, page: { updatedAt: "T9" } } } } },
-      });
+      return Promise.resolve(antwort({ data: { pages: { update: { responseResult: { succeeded: true }, page: { updatedAt: "T9" } } } } }));
     });
 
     await new WikiClient(OPTS).unpublishPage(5);
@@ -263,17 +263,11 @@ describe("WikiClient.unpublishPage — Wiki.js verlangt content und tags", () =>
     (requestUrl as unknown as MockFn).mockImplementation((opts: { body: string }) => {
       const body = JSON.parse(opts.body) as { query: string; variables: Record<string, unknown> };
       if (body.query.includes("single")) {
-        return Promise.resolve({
-          status: 200,
-          json: { data: { pages: { single: { id: 5, path: "a", title: "T", description: "",
-            content: "x", updatedAt: "T1", tags: null } } } },
-        });
+        return Promise.resolve(antwort({ data: { pages: { single: { id: 5, path: "a", title: "T", description: "",
+            content: "x", updatedAt: "T1", tags: null } } } }));
       }
       updateTags = body.variables.tags;
-      return Promise.resolve({
-        status: 200,
-        json: { data: { pages: { update: { responseResult: { succeeded: true }, page: { updatedAt: "T2" } } } } },
-      });
+      return Promise.resolve(antwort({ data: { pages: { update: { responseResult: { succeeded: true }, page: { updatedAt: "T2" } } } } }));
     });
 
     await new WikiClient(OPTS).unpublishPage(5);
@@ -294,7 +288,7 @@ describe("WikiClient — Auth-Fehler kommen bei Wiki.js über den GraphQL-Kanal"
 
   const replyWithGraphqlError = (message: string): void => {
     (requestUrl as unknown as MockFn).mockImplementation(() =>
-      Promise.resolve({ status: 200, json: { errors: [{ message }] } }),
+      Promise.resolve(antwort({ errors: [{ message }] })),
     );
   };
 
