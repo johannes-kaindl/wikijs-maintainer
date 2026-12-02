@@ -4,6 +4,8 @@ All notable changes to this plugin. Format: [Keep a Changelog](https://keepachan
 
 ## [Unreleased]
 
+## [0.5.0] — 2026-12-02
+
 ### Changed
 - **The plugin now requires Obsidian 1.15.1 or newer** (before: 1.11.4). On an older version Obsidian keeps offering the last release that fits it. The settings page is drawn from Obsidian's declarative settings only.
 - Kit pins move to obsidian-kit 0.116.0 and code-kit 0.97.0 (before: 0.108.0 and 0.88.0). Settings are read with `validateSettings` of the kit: a value of the wrong type falls back to its default, and the request timeout is kept between 5 and 120 seconds. Tags given as one comma-separated text are split with `splitList`.
