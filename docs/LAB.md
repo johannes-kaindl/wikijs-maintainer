@@ -4,7 +4,7 @@
 
 **Werkzeug:** `npm run lab:wikijs` (`scripts/wikijs-lab.ts`)
 
-Diese Datei ist die Quelle der Wahrheit für `src/wikijs/queries.ts` — **nicht** die Online-Dokumentation. Wo unten „angenommen" steht, ist die Angabe *nicht* gemessen.
+Diese Datei ist die Quelle der Wahrheit für `src/vendor/kit-app/wikijs-maintainer/core/queries.ts` (Quelle im Kit: `src/apps/wikijs-maintainer/core/queries.ts`) — **nicht** die Online-Dokumentation. Wo unten „angenommen" steht, ist die Angabe *nicht* gemessen.
 
 ## pages.list
 

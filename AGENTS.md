@@ -29,7 +29,7 @@ Es gilt das Dach-`AGENTS.md` (`../AGENTS.md`, wird automatisch geladen): Kit-fir
 
 ## Tragende Entscheidungen (aus der Spec)
 
-1. **Pure Core / dünne Schale.** Die gesamte Sync-Logik lebt in `src/core/` ohne Obsidian-Import — `npm run check:pure` erzwingt das. Obsidian-Schicht macht Datei-I/O, Commands, UI.
+1. **Pure Core / dünne Schale.** Die gesamte Sync-Logik lebt im Kit unter `obsidian-kit/src/apps/wikijs-maintainer/core/` ohne Obsidian-Import (hier vendort nach `src/vendor/kit-app/wikijs-maintainer/core/`, `npm run check:pure` erzwingt das). Die Obsidian-Schicht (`obsidian/`) macht Datei-I/O, Commands, UI.
 2. **Snapshot-basiert.** Pro gesyncter Seite eine JSON-Datei im Plugin-Datenordner (`snapshots/<hash>.json`); `data.json` bleibt für Settings. Ein defekter Snapshot reißt nicht den Bestand mit. Der Snapshot trägt drei Teile: lokaler Rohinhalt, gepushte (transformierte) Fassung, Remote-`updatedAt`.
 3. **Drift-Guard vor jedem Push.** Leichter `updatedAt`-Query unmittelbar vor dem Schreiben; bei Abweichung kein Push, sondern Diff.
 4. **Alles im Plugin.** GraphQL über `requestUrl`, keine externen Helfer.
@@ -38,7 +38,7 @@ Es gilt das Dach-`AGENTS.md` (`../AGENTS.md`, wird automatisch geladen): Kit-fir
 
 ## Kit-first-Anker
 
-Vendored aus `../obsidian-kit` und `../../libs/code-kit` (verbatim, Re-Sync über `tools/sync-kit.sh`, Pins und Modulliste in `tools/kit-sync.json`, nie von Hand editieren): u. a. `settings`, `i18n`, `frontmatter`, `diff`, `fnv1a` (Snapshot-Dateinamen, Datenvertrag) (pure) sowie `confirm`, `folder-suggest`, `request` (`requestWithTimeout` im GraphQL-Client), `vault-folder` (`ensureVaultFolder` im Schreibweg des Pulls), `secrets` (obsidian; API-Schlüssel im Schlüsselbund seit 0.3.0, Logik seit Welle 22 im code-kit-Modul `secret-value`, `loadSecretValue`/`persistSecretValue` in `src/main.ts`, die frühere Eigenfassung ist entfallen), `slug` (Wiki-Pfade: `slugify(…, { punctuation: "drop" })`, `slugOf` in `src/core/paths.ts`) und `testing/obsidian-mock` (→ `tests/vendor/kit/`). `diff` kam am 2026-08-09 als Katalog-Übernahme aus `koda-agent` (damals `src/core/diff.ts`); mit Kit 0.27.0 ist die Lösung ins Kit gehoben und seit dem Vendoring 2026-08-20 kommt sie von dort — byte-identisch, keine Signaturänderung.
+Seit Welle 41 liegt der gesamte Plugin-Code im Kit (`obsidian-kit/src/apps/wikijs-maintainer/`, Tests dort unter `tests/apps/wikijs-maintainer/`); im Repo stehen `src/main.ts` (ruft `mountWikijsMaintainer`), Manifest, `styles.css` (Kopie von `WIKIJS_MAINTAINER_CSS`), Doku, Treiber und ein Verdrahtungstest. Eine Fachänderung geht deshalb über einen Kit-Branch, Kit-Gate, Tag und Neu-Vendoring. Vendoring aus `../obsidian-kit` und `../../libs/code-kit` (verbatim, Re-Sync über `tools/sync-kit.sh`, Pins und Modulliste in `tools/kit-sync.json`, nie von Hand editieren).
 
 **Bewusst nicht übernommen:** `endpoint_config` — das ist die LLM-Endpunkt-Form; hier reichen URL + API-Key.
 
@@ -55,8 +55,8 @@ Vendored aus `../obsidian-kit` und `../../libs/code-kit` (verbatim, Re-Sync übe
 
 ## Struktur
 
-- `src/core/` — rein (7 Dateien, vollständig): `sync-plan.ts` (Zustandsmaschine), `transform.ts`, `links.ts`, `paths.ts`, `page-meta.ts`, `settings-types.ts`, `snapshot.ts`.
-- `src/wikijs/` — `client.ts` (GraphQL über `requestUrl` + `withTimeout`), `queries.ts`.
-- `src/obsidian/` — Settings-Tab, Status-View, Modals.
-- `src/vendor/kit` + `src/vendor/kit-obsidian/` — verbatim vendortes Kit.
-- `src/i18n/` — DE/EN-Strings (EN kanonisch, PROF-OBS-07).
+- `src/main.ts` — Verdrahtung: `mountWikijsMaintainer(this)`.
+- `src/vendor/kit-app/wikijs-maintainer/` — die vendorte App: `core/` (rein, mit `queries.ts`), `obsidian/` (Controller, Client, Settings-Tab, Status-View, Modals), `strings.ts` (DE/EN, EN kanonisch, PROF-OBS-07), `styles.ts`, `index.ts`.
+- `src/vendor/kit` + `src/vendor/kit-obsidian/` — verbatim vendorte Kit-Module, die die App braucht.
+- `tests/main.test.ts` — Verdrahtungstest samt Wächter, dass `styles.css` die Kit-Konstante trägt.
+

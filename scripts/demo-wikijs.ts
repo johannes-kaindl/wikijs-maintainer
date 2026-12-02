@@ -13,7 +13,7 @@
  * ## Was er NICHT ersetzt
  *
  * Den Beweis, dass eine echte Wiki.js-Instanz sich so verhält wie hier angenommen. Die
- * Eigenheiten unten sind aus `src/wikijs/queries.ts` und `docs/LAB.md` übernommen (am
+ * Eigenheiten unten sind aus `src/vendor/kit-app/wikijs-maintainer/core/queries.ts` und `docs/LAB.md` übernommen (am
  * 2026-08-12 gegen eine echte 2.5-Instanz gemessen), nicht neu gemessen. Dafür fährt der
  * Treiber mit `--live` gegen die in den Plugin-Einstellungen konfigurierte Instanz. Nicht
  * nachgebildet: Feldauswahl (der Stub liefert immer alle Felder), Locale- und Pfadregeln über
@@ -120,7 +120,7 @@ export async function startWikiStub(apiKey = "smoke-stub-key"): Promise<RunningW
   const publicPage = (p: StubPage): Json => ({ ...p, tags: p.tags.map((tag) => ({ tag })) });
 
   /** Welche Operation steckt im Dokument? Der Client schickt genau die sieben Dokumente aus
-   *  `src/wikijs/queries.ts`, der Treiber zusätzlich eigene Lese-/Schreibzugriffe — alle mit
+   *  `src/vendor/kit-app/wikijs-maintainer/core/queries.ts`, der Treiber zusätzlich eigene Lese-/Schreibzugriffe — alle mit
    *  Variablen. Erkannt wird am Feldaufruf, nicht an der Dokument-Gleichheit. */
   function operationOf(query: string): { name: string; write: boolean } {
     if (/\bpages\s*\{\s*create\s*\(/.test(query)) return { name: "create", write: true };
