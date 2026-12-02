@@ -1,7 +1,7 @@
 # SMOKE — Prüfliste gegen echtes Obsidian + echtes Wiki.js
 
-> [!tip] Elf dieser Punkte laufen automatisch
-> `npm run smoke:gui -- --vault <name>` fährt sie gegen ein laufendes Obsidian und die konfigurierte Instanz.
+> [!tip] Ein Teil dieser Punkte läuft automatisch
+> `npm run smoke:gui -- --port <port>` fährt sie gegen eine laufende Zweitinstanz und den Wiki.js-Stub (`--live`: gegen die konfigurierte Instanz). `--bilder <ordner>` legt zusätzlich Bilder der Einstellungsseite ab (Desktop und Mobil-Emulation, hell und dunkel).
 >
 > Der Smoke läuft in einer **Zweitinstanz** mit eigenem Profil und eigenem Port, nie in der regulären Instanz: `.asar` der regulären Instanz ins `--user-data-dir` kopieren, den Vault `wikijs-maintainer` (aus dem Fixture: `npm run build && npm run shots -- --setup`) und `"language":"en"` in dessen `obsidian.json` eintragen, mit `--remote-debugging-port=<port>` starten und den CDP-Lock für den Port halten. Vertrauensdialog und Restricted Mode erledigt der Treiber selbst. Aufruf: `npm run smoke:gui -- --port <port>`.
 >
@@ -13,13 +13,13 @@
 |---|---|---|---|
 | 2026-08-12 | 1.13.7 | **7/7 automatisch grün** · Hand-Punkte 1–11 durch Johannes bis Punkt 11 (Nummerierung von damals — die Punkte 12–15 kamen erst mit 0.1.2 dazu) | `unpublishPage` ohne `content`/`tags` ausgebaut → **genau Punkt 3 rot** (`isPublished=true`, das historische Symptom), übrige 6 grün |
 | 2026-08-18 | 1.13.7 | **11/11 automatisch grün** — Punkte 12–15 (Sackgassen-Ausgänge, s. u.) kamen dazu; die CDP-Brücke des Treibers wurde auf die zentrale Dach-Fassung (`tools/obsidian-cdp/`) umgestellt | Adopt-/Forget-Knöpfe in `status-view.ts` ausgebaut (`if (false && …)`) + `notice.noLocal` in `handlePush` unterdrückt → **genau die vier neuen Punkte 9–12 rot**, mit dem jeweiligen historischen Symptom im Text (`kein Übernehmen-Knopf`, `kein Verwerfen-Knopf`, `KEINE MELDUNG`); übrige 7 grün |
+| 2026-12-02 | 1.15.1 | **18/18 automatisch grün** gegen den Wiki.js-Stub (Zweitinstanz); neu Punkt 17 (Einstellungsseite: alle Zeilen, Schlüssel maskiert, Eingabe gespeichert, „Verbindung testen“) | Maskierung ausgebaut (`type = "text"`) → **genau Punkt 17 rot** (`maskierte Felder 0`), übrige 17 grün |
 
 **Was der erste Durchlauf gefunden hat** (beides behoben): `pages.update` verlangt `content` und `tags`, obwohl das Schema sie als optional führt — jedes Depublizieren schlug fehl. Und die Abschluss-Meldung nannte nur die Anzahl der Fehler, nicht ihre Ursachen. Beim Automatisieren kam ein dritter dazu: der Client stufte abgelehnte Schlüssel korrekt als `auth` ein, aber die Oberfläche las die Einstufung nie und zeigte das nackte Wort „Forbidden".
 
 ## Was der Treiber NICHT prüft
 
 - **Aussehen und Lesbarkeit** — ob der Diff im Konflikt-Dialog verständlich ist, ob die Callout-Farben stimmen: das bleibt die Hand-Runde unten.
-- **Der Settings-Tab** (Punkt: „rendert alle Einstellungen"): Obsidian 1.13 gibt das Tab-DOM nicht zuverlässig her, und der Nutzen wäre gering — dass der Tab rendert, sieht man beim ersten Blick.
 - **Die Sprachumstellung** (Punkt 19): sie schriebe nach `.obsidian/` und änderte damit den Wirt. Der Treiber prüft stattdessen, dass keine rohen i18n-Schlüssel in der Oberfläche stehen — die eigentliche Regressionsgefahr.
 
 ---

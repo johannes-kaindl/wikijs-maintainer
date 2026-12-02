@@ -46,9 +46,12 @@
 // importiert, nicht vendored: sie ist plugin-neutral und lief zuvor byte-identisch in
 // sechs Repos. Fehlt das Dach (fremder Checkout), bricht esbuild beim Auflösen ab — das
 // ist die gewollte Meldung. Was ihr fehlt, wird DORT ergänzt, nicht hier nachgebaut.
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { cwd } from "node:process";
-import { Cdp, attachTo, beimAbbruch, bereiteInstanzVor, clearNotices, istAbgebrochen, ladePluginNeu, pollUntil, requireVisible } from "../../tools/obsidian-cdp/cdp.js";
+import { Cdp, attachTo, beimAbbruch, bereiteInstanzVor, clearNotices, istAbgebrochen, ladePluginNeu, pollUntil, requireVisible, schliesseEinstellungen } from "../../tools/obsidian-cdp/cdp.js";
+import { mobilAus, mobilEin } from "../../tools/obsidian-cdp/chat-layout.js";
+import { capture } from "../../tools/obsidian-cdp/shot.js";
 import { createBilanz, parseArgs, runDriver } from "../../tools/obsidian-cdp/bilanz.js";
 import { startWikiStub, type RunningWikiStub } from "./demo-wikijs.js";
 
@@ -83,6 +86,7 @@ const PUNKTE = [
   "13. Keine rohen i18n-Schlüssel in Commands und Status-Ansicht",
   "15. Umbenannte Notiz: Seite wird verschoben (pages.move), Id bleibt, kein Anlegen und kein Entfernen-Dialog",
   "16. Bestand übernehmen: Wiki-Seite wird zur Notiz mit Snapshot, im Wiki wird nichts geschrieben",
+  "17. Einstellungsseite: alle Zeilen gezeichnet, Schlüssel maskiert, Eingabe wird gespeichert, „Verbindung testen“ antwortet",
 ] as const;
 
 const bilanz = createBilanz({ punkte: PUNKTE });
@@ -241,6 +245,42 @@ async function fuehreCommandAus(cdp: Cdp, file: string | null, commandId: string
   return cdp.evaluate<string>(runCommand(file, commandId, timeoutMs));
 }
 
+/** Bilder der Einstellungsseite (`--bilder <ordner>`): Desktop hell und dunkel, danach Mobil-Emulation hell und dunkel.
+ *  Die Seite muss offen sein. Liefert die Verbindung zurück, weil `emulateMobile` Obsidian neu lädt. */
+async function einstellungsBilder(cdp: Cdp, port: number, vault: string, ordner: string): Promise<Cdp> {
+  mkdirSync(ordner, { recursive: true });
+  const schemata = [["hell", "moonstone"], ["dunkel", "obsidian"]] as const;
+  const stelle = async (c: Cdp, schema: string): Promise<void> => {
+    await c.evaluate(`app.changeTheme(${JSON.stringify(schema)}); await new Promise((r) => setTimeout(r, 600)); return true;`);
+  };
+  const fenster = (await attachTo("settings", port, vault)) ?? cdp;
+  // Schlüsselfeld ist maskiert; Wiki-URL ist die des Stubs.
+  for (const [name, schema] of schemata) {
+    await stelle(cdp, schema);
+    writeFileSync(join(ordner, `settings-desktop-${name}.png`), await capture(fenster, undefined, 1, { sichtbarPruefen: false }));
+  }
+  if (fenster !== cdp) fenster.close();
+  await schliesseEinstellungen(cdp);
+  const anhaengen = async (): Promise<Cdp> => {
+    const neu = await attachTo("workspace", port, vault);
+    if (!neu) throw new Error("Hauptfenster nach emulateMobile nicht gefunden");
+    await bereiteInstanzVor(neu, { pluginIds: [PLUGIN_ID], nurVault: vault, sprache: "en" });
+    return neu;
+  };
+  const mobil = await mobilEin(cdp, anhaengen);
+  try {
+    for (const [name, schema] of schemata) {
+      await stelle(mobil, schema);
+      await mobil.evaluate(`app.setting.open(); app.setting.openTabById(${JSON.stringify(PLUGIN_ID)}); await new Promise((r) => setTimeout(r, 1200)); return true;`);
+      writeFileSync(join(ordner, `settings-mobil-${name}.png`), await capture(mobil, undefined, 1, { sichtbarPruefen: false }));
+      await mobil.evaluate(`app.setting.close(); return true;`);
+    }
+  } finally {
+    await mobilAus(mobil);
+  }
+  return mobil;
+}
+
 async function main(): Promise<void> {
   const args = parseArgs(process.argv.slice(2));
   const portRaw = args.value("port");
@@ -258,13 +298,15 @@ async function main(): Promise<void> {
   console.log(`GUI-Smoke — Obsidian auf Port ${port}`);
   // `attachTo` unterscheidet Haupt- und Einstellungen-Fenster an der Sache (nur das
   // Hauptfenster trägt einen Workspace), nicht am lokalisierten Titel.
-  const cdp = await attachTo("workspace", port, vault);
-  if (!cdp) {
+  const verbunden = await attachTo("workspace", port, vault);
+  if (!verbunden) {
     throw new Error(
       `Kein Obsidian-Hauptfenster auf Port ${port} für Vault „${vault}“. ` +
         "Läuft die Zweitinstanz mit --remote-debugging-port? (siehe Kopfkommentar)",
     );
   }
+  // `let`: die Bilder in der Mobil-Emulation laden Obsidian neu, danach gilt eine neue Verbindung (auch für das Aufräumen).
+  let cdp: Cdp = verbunden;
 
   // Außerhalb des try: das `finally` muss auch nach einem Abbruch mitten im Lauf
   // zurückschreiben können, sonst bleibt der Vault im Smoke-Zustand stehen.
@@ -978,13 +1020,6 @@ async function main(): Promise<void> {
           : `Meldung: "${silentNotice.slice(0, 90)}"`,
     );
 
-    // --- (kein Prüfpunkt für den Settings-Tab) ------------------------------
-    // Bewusst nicht automatisiert: `app.setting.open()` liefert das Tab-DOM nicht
-    // zuverlässig her (Obsidian 1.13 baut die Liste verzögert und ohne stabilen
-    // Anker), und der Nutzen wäre gering — dass der Tab rendert, sieht man beim
-    // ersten Blick in die Einstellungen. Ein Prüfpunkt, der mehr Pflege kostet als
-    // er trägt, macht die Suite unglaubwürdig. Bleibt Handarbeit (docs/SMOKE.md).
-
     // --- 13. Keine rohen i18n-Schlüssel in der Oberfläche -------------------
     // Nicht die Sprachumstellung wird geprüft (die änderte den Wirt), sondern die
     // reale Regressionsgefahr: `t()` fällt bei einem fehlenden Schlüssel auf den
@@ -1048,6 +1083,58 @@ async function main(): Promise<void> {
           ? "Notiz wurde nicht angelegt"
           : `Notiz da · Frontmatter ${importiert.head.includes("title:") ? "ja" : "nein"} · updatedAt ${nachImport?.updatedAt === vorImport?.updatedAt ? "unverändert" : "GEÄNDERT"}`,
     );
+
+    // --- 17. Einstellungsseite (deklarativ, ohne eigenes display()) ---------
+    // Der Host zeichnet die Seite aus `getSettingDefinitions()`. Gelesen wird über den aktiven Tab im selben Renderer, gleich in
+    // welchem Fenster der Dialog liegt; die Soll-Namen kommen aus den Definitionen, die Wirkung aus den Plugin-Einstellungen.
+    await clearNotices(cdp);
+    const seite = await cdp.evaluate<{ soll: string[]; fehlen: string[]; maskiert: number; gespeichert: string; zurueck: boolean; meldung: string }>(`
+      const warte = (ms) => new Promise((r) => setTimeout(r, ms));
+      const p = app.plugins.plugins[${JSON.stringify(PLUGIN_ID)}];
+      app.setting.open();
+      app.setting.openTabById(${JSON.stringify(PLUGIN_ID)});
+      const tab = app.setting.activeTab;
+      const defs = tab.getSettingDefinitions();
+      const soll = defs.map((d) => d.name);
+      const namen = () => [...tab.containerEl.querySelectorAll(".setting-item-name")].map((e) => e.textContent);
+      for (let i = 0; i < 40 && !soll.every((n) => namen().includes(n)); i++) await warte(150);
+      const zeile = (name) => [...tab.containerEl.querySelectorAll(".setting-item")].find((r) => r.querySelector(".setting-item-name")?.textContent === name);
+      const maskiert = tab.containerEl.querySelectorAll("input[type=password]").length;
+
+      const spracheName = defs.find((d) => d.control?.key === "locale")?.name;
+      const feld = zeile(spracheName)?.querySelector("input");
+      const vorher = p.settings.locale;
+      const tippe = async (wert) => {
+        if (!feld) return;
+        feld.value = wert;
+        feld.dispatchEvent(new feld.ownerDocument.defaultView.Event("input", { bubbles: true }));
+        await warte(400);
+      };
+      await tippe("fr");
+      const gespeichert = (await p.loadData())?.locale ?? "(nichts)";
+      await tippe(vorher);
+      const zurueck = p.settings.locale === vorher;
+
+      // Der Test-Knopf steht in der vorletzten Zeile (vor dem Zeitlimit).
+      zeile(soll[soll.length - 2])?.querySelector("button")?.click();
+      let meldung = "KEINE MELDUNG";
+      for (let i = 0; i < 80; i++) {
+        const n = document.querySelector(".notice") ?? activeDocument.querySelector(".notice");
+        if (n) { meldung = n.textContent ?? ""; break; }
+        await warte(150);
+      }
+      return { soll, fehlen: soll.filter((n) => !namen().includes(n)), maskiert, gespeichert, zurueck, meldung };
+    `);
+    record(
+      "17. Einstellungsseite: alle Zeilen gezeichnet, Schlüssel maskiert, Eingabe wird gespeichert, „Verbindung testen“ antwortet",
+      seite.soll.length === 9 && seite.fehlen.length === 0 && seite.maskiert === 1 && seite.gespeichert === "fr" && seite.zurueck
+        && /connected|verbunden/i.test(seite.meldung),
+      `Zeilen ${seite.soll.length - seite.fehlen.length}/${seite.soll.length}${seite.fehlen.length ? ` (fehlt: ${seite.fehlen.join(", ")})` : ""} · maskierte Felder ${seite.maskiert} · `
+        + `data.json locale „${seite.gespeichert}“, zurückgestellt ${seite.zurueck ? "ja" : "nein"} · Meldung: „${seite.meldung.slice(0, 90)}“`,
+    );
+    const bilder = args.value("bilder");
+    if (bilder) cdp = await einstellungsBilder(cdp, port, vault, bilder);
+    await schliesseEinstellungen(cdp);
 
   } finally {
     await zustand.schliesse();
