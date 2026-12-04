@@ -6,6 +6,8 @@ Obsidian-Plugin, das einen Ordner des Vaults per **GraphQL** mit einer **Wiki.js
 
 **Im Community Store** (gelistet seit 2026-08-12, `community.obsidian.md/plugins/wikijs-maintainer`); die aktuelle Version steht in `manifest.json`, der Verlauf in `CHANGELOG.md`. Floor 1.15.1, Einstellungsseite nur deklarativ (`getSettingDefinitions()`, kein `display()`). Sync-Kern (`sync-plan`/`snapshot`/`transform`/`links`/`paths`/`diff`), GraphQL-Client gegen das gemessene Schema (`docs/LAB.md`), Commands, Status-Ansicht, Konflikt-, Entfernen- und Import-Dialog, i18n DE/EN. GUI-Smoke `npm run smoke:gui` gegen den Wiki.js-Stub (`--live` gegen die echte Instanz).
 
+**Obsidian-CLI:** vier lesende Befehle (`status`, `plan`, `import-preview`, `test-connection`) gebaut und am echten CLI gegen einen Platzhalter-Dienst bewiesen (44/44, 2026-12-04), ungetaggt; Release liegt beim Dach. Code: `obsidian-kit/src/apps/wikijs-maintainer/obsidian/cli.ts`; schreibende Befehle gibt es noch nicht.
+
 **README bebildert (Skill `readme-shots`):** vier Bilder unter `docs/images/`, Treiber `scripts/shots.ts` + Fixture unter `docs/images/fixture/`, Vertrag in `docs/images/README.md`. Zwei Funde beim Aufnehmen dort dokumentiert: die Status-Ansicht zeigt ungefiltert alle Wiki-Seiten (Bild filtert im Render auf `zz-shots`), und `settings.png` hätte ohne Platzhalter die echte Wiki-URL samt Anfang des echten API-Schlüssels gezeigt.
 
 Der erste Lauf gegen ein echtes Obsidian und die echte Instanz fand drei Fehler, die 194 grüne Unit-Tests nicht sehen konnten — alle drei behoben:

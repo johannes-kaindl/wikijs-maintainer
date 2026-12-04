@@ -67,6 +67,50 @@ Five commands, all from the command palette:
 - **Import existing wiki pages** — for a wiki that already has pages: creates a note for every wiki page you do not have yet and writes the snapshot, so everything starts as unchanged. A report comes first (how many notes are new, how many existing notes lie on a wiki page); for those you choose *Import new only* or *Wiki wins* (the wiki text replaces the note's text, its frontmatter stays). It never writes to the wiki. The new notes carry the page's title, description and tags as frontmatter, and `wiki_published: false` for an unpublished page, so the next push changes nothing by accident. A page whose wiki path a file name cannot reproduce (a `ß`, an umlaut or capital letters) also gets a `wiki_path` line, which pins the path; remove it to let the file name decide again.
 - **Pull current note from wiki** — pulls the active note's content from the wiki when it changed remotely. A pull replaces only the text below the frontmatter: the note's frontmatter block (`title`, `tags`, `seitentyp`, `aliases`, …) stays exactly as it is, because the wiki does not hold it.
 
+## Command line
+
+The plugin adds commands to Obsidian's command line interface (it has to be switched on in Obsidian's general settings; the interface exists since Obsidian 1.12.2, and this plugin needs 1.15.1 anyway). They run as `obsidian <command>`, work against the running desktop app and answer in English. For a vault that is not the default one, put `vault=<name>` **in front of** the command (otherwise the answer is `Error: Command … not found`). The exit code of `obsidian` is 0 even when a command fails: an error is a line starting with `Error: `, or, with `format=json`, `"ok": false`.
+
+All of them only read. Pushing, pulling, importing, adopting a page and discarding a snapshot stay in the app.
+
+| Command | Parameters | What it does |
+|---|---|---|
+| `wikijs-maintainer:status` | | Lists the commands and the settings that decide what they refer to: whether URL and API key are set (never their value), sync folder, locale, request timeout, snapshot folder. Asks no server |
+| `wikijs-maintainer:plan` | `include-unchanged`, `limit=<n>` (default 50) | Per page what a push or pull would do, the same plan as the sync status view; collisions and missing required fields are named |
+| `wikijs-maintainer:import-preview` | `limit=<n>` (default 50) | The notes the import of existing wiki pages would create, and the notes that already lie on a page |
+| `wikijs-maintainer:test-connection` | | Checks URL, API key and reachability and counts the pages of the configured locale |
+
+Every command also takes `format=json`. `plan`, `import-preview` and `test-connection` ask the configured wiki for its page list and send the stored API key with that request. They wait up to 240 seconds and can end with an error; the request to the wiki itself gives up after the **Request timeout** of the settings (5 to 120 seconds).
+
+```text
+$ obsidian wikijs-maintainer:plan
+5 pages need action for sync folder "Publish", wiki locale "en" (2 create, 1 update, 1 new-remote, 1 occupied); 1 in step. 1 wiki path is claimed by several notes and cannot be pushed.
+update: edited <- Publish/Edited.md; note changed, a push would update the page
+create: fresh <- Publish/Fresh.md; new note, a push would create the page; a push is blocked, missing fields: title
+new-remote: only-wiki; page only in the wiki, a pull would create the note
+occupied: taken <- Publish/Taken.md; note and page under one path without a snapshot; a push is blocked, missing fields: title
+create: two-words <- Publish/Two Words.md; new note, a push would create the page; a push is blocked, several notes claim this path
+collision: two-words <- Publish/two-words.md, Publish/Two Words.md
+
+$ obsidian wikijs-maintainer:import-preview
+An import for sync folder "Publish", wiki locale "en" would create 1 note; 1 existing note lies on a wiki page and would be replaced only with "Wiki wins". Run the import in the app.
+new note for page only-wiki
+note on a page: Publish/Taken.md (page taken)
+
+$ obsidian wikijs-maintainer:test-connection format=json
+{"contract":1,"ok":true,"command":"wikijs-maintainer:test-connection","effect":"none","paths":[],"data":{"locale":"en","pages":4}}
+```
+
+Without a wiki URL or API key the three commands are refused before any request (answer shortened):
+
+```text
+$ obsidian wikijs-maintainer:plan format=json
+{"ok":false,"error":{"code":"refused","message":"the wiki URL or the API key is not set","hint":"Set both in the settings of the plugin."}, …}
+```
+
+- **No server text, no secrets:** answers never carry the API key or the wiki URL. When the wiki fails, the message is the plugin's own (rejected key, no answer, GraphQL error, HTTP status); the wiki's own wording is shown only in the app.
+- **Nothing is written,** neither in the vault nor in the wiki, so `paths` is always empty. If you have just set a **Snapshot folder**, the commands read the snapshots from the plugin folder and leave the one-time copy into the new folder to the app.
+
 ## How it works
 
 - **One vault folder maps onto one wiki**, 1:1 by path. There is no multi-instance profile concept.
