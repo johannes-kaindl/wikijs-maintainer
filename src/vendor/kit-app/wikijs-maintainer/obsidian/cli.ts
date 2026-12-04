@@ -1,0 +1,227 @@
+// vendored from obsidian-kit@0.122.0, src/apps/wikijs-maintainer/obsidian/cli.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+/** Die Befehle des Plugins am Obsidian-CLI (Vertrag: code-kit `cli-contract`, Anmeldung: obsidian-kit `cli-actions`). Alle Aktionen lesen nur: Der Plan
+ *  kommt aus demselben `SyncService.buildPlan` wie in der Status-Ansicht (hier ohne jeden Schreibzugriff), die Importvorschau aus demselben
+ *  `previewImport` wie im Befehl, die Verbindungsprobe aus demselben `probeConnection` wie im Knopf. Geschrieben wird nur in der Oberfläche. Die Texte
+ *  sind Englisch und laufen nicht über die Sprachtexte des Plugins; Meldungen des Wikis oder des Netzwerk-Stacks gehen nie hinaus (`cliFailure`). */
+import type { Plugin } from "obsidian";
+import { registerCliActions, type CliAction, type CliCall, type CliRegistration } from "../../../kit-obsidian/cli-actions";
+import { realClock } from "../../../kit-obsidian/clock";
+import { CliActionError, cliNumberParam, cliStateText, type CliOutcome, type CliParamSpec } from "../../../kit/cli-contract";
+import { withTimeout } from "../../../kit/timeout";
+import type { SyncEntry, SyncState } from "../core/sync-plan";
+import { WikiError } from "./client";
+import type { WikijsController } from "./controller";
+import type { BuiltPlan, SyncService } from "./sync-service";
+
+/** Frist eines Aufrufs. Die Anfrage an das Wiki hat darunter ihre eigene (Einstellung, 5 bis 120 s); diese deckt auch das Lesen im Vault. */
+export const CLI_DEADLINE_MS = 240_000;
+
+const DEFAULT_LIMIT = 50;
+const LIMIT: CliParamSpec = { name: "limit", value: "<n>", description: `At most this many entries per list (default ${DEFAULT_LIMIT}).` };
+const INCLUDE_UNCHANGED: CliParamSpec = { name: "include-unchanged", description: "Also list the pages that are in step." };
+
+/** Als `Record` über die Union: ein neuer Zustand bricht den Typecheck, statt in der Zählung zu fehlen. Die Reihenfolge ist die der Zusammenfassung. */
+const STATE_TEXT: Record<SyncState, string> = {
+  create: "new note, a push would create the page",
+  update: "note changed, a push would update the page",
+  moved: "note moved, a push would move the page",
+  conflict: "both sides changed, needs a decision in the app",
+  "remote-changed": "page changed in the wiki, a pull would update the note",
+  "new-remote": "page only in the wiki, a pull would create the note",
+  occupied: "note and page under one path without a snapshot",
+  "removed-locally": "note gone, the app asks what to do with the page",
+  "remote-deleted": "page gone in the wiki",
+  "stale-snapshot": "snapshot without note and page",
+  unchanged: "in step",
+};
+const STATES = Object.keys(STATE_TEXT) as SyncState[];
+
+const count = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
+
+const limitOf = (values: Readonly<Record<string, string>>): number => cliNumberParam(values, "limit", { fallback: DEFAULT_LIMIT, min: 1, whole: true });
+
+function requireConfigured(host: WikijsController): void {
+  if (host.hasCredentials()) return;
+  throw new CliActionError("refused", "the wiki URL or the API key is not set", "Set both in the settings of the plugin.");
+}
+
+/** Ein Fehler in eigenen Worten. Der Text des Wikis, des Netzwerk-Stacks und jedes anderen Fehlers bleibt draußen: er könnte den Schlüssel, eine
+ *  Adresse mit Zugangsdaten oder Notiztext wiederholen. Nur der HTTP-Status geht mit. */
+function cliFailure(err: unknown, timeoutSec: number): CliActionError {
+  if (err instanceof CliActionError) return err;
+  const own = "The app shows the full message: press Test in the settings of the plugin.";
+  if (!(err instanceof WikiError)) {
+    return new CliActionError("failed", "the answer of the wiki or a file of the vault could not be processed", own);
+  }
+  if (err.kind === "auth") return new CliActionError("failed", "the wiki rejected the API key", "Check the key and its permissions in the wiki.");
+  if (err.kind === "timeout") return new CliActionError("failed", `no answer from the wiki within ${timeoutSec} s`, "Check that the wiki is running; the request timeout is in the settings.");
+  if (err.kind === "invalid") return new CliActionError("failed", "the stored API key holds characters that cannot be sent", "Paste the key again in the settings of the plugin.");
+  if (err.kind === "graphql") return new CliActionError("failed", "the wiki answered with a GraphQL error", own);
+  const status = /^HTTP \d{3}$/.exec(err.message)?.[0];
+  return new CliActionError("failed", `the wiki could not be reached or did not answer as GraphQL${status === undefined ? "" : ` (${status})`}`, "Check the wiki URL in the settings and that the wiki is running.");
+}
+
+/** Konfiguriert, mit Frist und mit Fehlern in eigenen Worten: der Rahmen jeder Aktion, die das Wiki fragt. */
+async function askWiki<T>(host: WikijsController, work: () => Promise<T>): Promise<T> {
+  requireConfigured(host);
+  const timeoutSec = host.settings.timeoutSec;
+  try {
+    const raced = await withTimeout(work(), CLI_DEADLINE_MS, realClock);
+    if (raced.timedOut) throw new CliActionError("failed", `no result within ${CLI_DEADLINE_MS / 1000} s`, "Open the sync status view in the app.");
+    return raced.value;
+  } catch (err) {
+    throw cliFailure(err, timeoutSec);
+  }
+}
+
+/** Der Plan der Status-Ansicht, ohne jeden Schreibzugriff, samt dem Dienst, der ihn gebaut hat. */
+function readPlan(host: WikijsController): Promise<{ service: SyncService; plan: BuiltPlan }> {
+  return askWiki(host, async () => {
+    const service = host.buildService();
+    return { service, plan: await service.buildPlan({ readOnly: true }) };
+  });
+}
+
+/** Worauf sich eine Antwort bezieht: Sync-Ordner und Sprache aus den Einstellungen. */
+const scopeOf = (host: WikijsController): { sync_folder: string; locale: string } => ({ sync_folder: host.settings.syncRoot, locale: host.settings.locale });
+const scopeText = (host: WikijsController): string => `sync folder "${host.settings.syncRoot}", wiki locale "${host.settings.locale}"`;
+
+interface PlanItem {
+  wiki_path: string;
+  state: SyncState;
+  vault_path?: string;
+  moved_from?: string;
+  /** Pflichtfelder, ohne die ein Push blockt. */
+  missing_fields?: string[];
+}
+
+function itemOf(entry: SyncEntry, plan: BuiltPlan): PlanItem {
+  const missing = entry.local === undefined || entry.state === "unchanged" ? [] : (plan.meta.get(entry.wikiPath)?.missing ?? []);
+  return {
+    wiki_path: entry.wikiPath,
+    state: entry.state,
+    ...(entry.local === undefined ? {} : { vault_path: entry.local.vaultPath }),
+    ...(entry.movedFrom === undefined ? {} : { moved_from: entry.movedFrom }),
+    ...(missing.length === 0 ? {} : { missing_fields: missing }),
+  };
+}
+
+function itemLine(i: PlanItem): string {
+  const note = i.vault_path === undefined ? "" : ` <- ${i.vault_path}`;
+  const from = i.moved_from === undefined ? "" : ` (was ${i.moved_from})`;
+  const missing = i.missing_fields === undefined ? "" : `; a push is blocked, missing fields: ${i.missing_fields.join(", ")}`;
+  return `${i.state}: ${i.wiki_path}${from}${note}; ${STATE_TEXT[i.state]}${missing}`;
+}
+
+const more = (total: number, shown: number, limit: number, what: string): string[] => (total > shown ? [`${total - shown} more ${what} not shown (limit=${limit})`] : []);
+
+async function planAction(host: WikijsController, call: CliCall): Promise<CliOutcome> {
+  const limit = limitOf(call.values);
+  const all = call.flags["include-unchanged"] === true;
+  const { plan } = await readPlan(host);
+  const counts = Object.fromEntries(STATES.map((s) => [s, plan.entries.filter((e) => e.state === s).length])) as Record<SyncState, number>;
+  const total = plan.entries.length;
+  const open = total - counts.unchanged;
+  const listed = plan.entries.filter((e) => all || e.state !== "unchanged");
+  const items = listed.slice(0, limit).map((e) => itemOf(e, plan));
+  const collisions = plan.collisions.slice(0, limit).map((c) => ({ wiki_path: c.wikiPath, vault_paths: c.vaultPaths }));
+  const ambiguous = plan.ambiguousNames.slice(0, limit).map((a) => ({ name: a.name, vault_paths: a.vaultPaths }));
+  const parts = STATES.filter((s) => s !== "unchanged" && counts[s] > 0).map((s) => `${counts[s]} ${s}`).join(", ");
+  const collided = plan.collisions.length === 0 ? "" : ` ${count(plan.collisions.length, "wiki path is", "wiki paths are")} claimed by several notes and cannot be pushed.`;
+  const summary = open === 0
+    ? `Nothing to do for ${scopeText(host)}: ${count(total, "page")} in step.${collided}`
+    : `${count(open, "page needs", "pages need")} action for ${scopeText(host)} (${parts}); ${counts.unchanged} in step.${collided}`;
+  return {
+    summary,
+    effect: "none",
+    details: [
+      ...items.map(itemLine),
+      ...more(listed.length, items.length, limit, "pages"),
+      ...collisions.map((c) => `collision: ${c.wiki_path} <- ${c.vault_paths.join(", ")}`),
+      ...more(plan.collisions.length, collisions.length, limit, "collisions"),
+      ...ambiguous.map((a) => `ambiguous name, wikilinks to it stay text: ${a.name} (${a.vault_paths.join(", ")})`),
+      ...more(plan.ambiguousNames.length, ambiguous.length, limit, "ambiguous names"),
+    ],
+    data: {
+      ...scopeOf(host), total, open, counts, items,
+      collisions, ambiguous_names: ambiguous,
+      truncated: listed.length > items.length || plan.collisions.length > collisions.length || plan.ambiguousNames.length > ambiguous.length,
+    },
+  };
+}
+
+async function importPreview(host: WikijsController, call: CliCall): Promise<CliOutcome> {
+  const limit = limitOf(call.values);
+  const { service, plan } = await readPlan(host);
+  const preview = service.previewImport(plan);
+  const noteOf = new Map(plan.entries.map((e) => [e.wikiPath, e.local?.vaultPath]));
+  const create = preview.create.slice(0, limit);
+  const overwrite = preview.overwrite.slice(0, limit).map((p) => ({ wiki_path: p, vault_path: noteOf.get(p) ?? "" }));
+  const nothing = preview.create.length === 0 && preview.overwrite.length === 0;
+  const summary = nothing
+    ? `Nothing to import for ${scopeText(host)}.`
+    : `An import for ${scopeText(host)} would create ${count(preview.create.length, "note")}; ${count(preview.overwrite.length, "existing note lies", "existing notes lie")} on a wiki page and would be replaced only with "Wiki wins". Run the import in the app.`;
+  return {
+    summary,
+    effect: "none",
+    details: [
+      ...create.map((p) => `new note for page ${p}`),
+      ...more(preview.create.length, create.length, limit, "new notes"),
+      ...overwrite.map((o) => `note on a page: ${o.vault_path} (page ${o.wiki_path})`),
+      ...more(preview.overwrite.length, overwrite.length, limit, "existing notes"),
+    ],
+    data: {
+      ...scopeOf(host), total_create: preview.create.length, total_overwrite: preview.overwrite.length, create, overwrite,
+      truncated: preview.create.length > create.length || preview.overwrite.length > overwrite.length,
+    },
+  };
+}
+
+async function testConnection(host: WikijsController): Promise<CliOutcome> {
+  const pages = await askWiki(host, () => host.probeConnection());
+  return { summary: `Connected: ${count(pages, "page")} in wiki locale "${host.settings.locale}".`, effect: "none", data: { locale: host.settings.locale, pages } };
+}
+
+const ASKS = "Asks the wiki for its page list and sends the stored API key to the configured wiki; writes nothing, neither in the vault nor in the wiki. Waits up to 240 s.";
+
+export function wikijsCliActions(host: WikijsController): CliAction[] {
+  return [
+    {
+      name: "plan",
+      description: `Compare the notes in the sync folder of the settings with the pages of the wiki and list per page what a push or pull would do. ${ASKS}`,
+      writes: false,
+      params: [INCLUDE_UNCHANGED, LIMIT],
+      run: (call) => planAction(host, call),
+    },
+    {
+      name: "import-preview",
+      description: `List what the import of existing wiki pages into the sync folder would create and which notes already lie on a page. The import itself stays in the app. ${ASKS}`,
+      writes: false,
+      params: [LIMIT],
+      run: (call) => importPreview(host, call),
+    },
+    {
+      name: "test-connection",
+      description: `Check URL, API key and reachability of the wiki and count its pages in the configured locale. ${ASKS}`,
+      writes: false,
+      run: () => testConnection(host),
+    },
+  ];
+}
+
+/** Was der Statusbefehl zeigt: ob URL und Schlüssel gesetzt sind (nie ihr Wert), wohin und in welcher Sprache abgeglichen wird. Kein Netzaufruf. */
+export function wikijsCliState(host: WikijsController): Record<string, unknown> {
+  const s = host.settings;
+  return {
+    url_set: s.baseUrl.trim() !== "",
+    api_key_set: s.apiKey.trim() !== "",
+    sync_folder: cliStateText(s.syncRoot),
+    locale: cliStateText(s.locale),
+    request_timeout_seconds: s.timeoutSec,
+    snapshot_folder: cliStateText(s.snapshotFolder) || "(plugin folder)",
+  };
+}
+
+export function registerWikijsCli(plugin: Plugin, host: WikijsController): CliRegistration {
+  return registerCliActions(plugin, wikijsCliActions(host), { state: () => wikijsCliState(host) });
+}

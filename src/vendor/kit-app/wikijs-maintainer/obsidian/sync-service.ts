@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.117.0, src/apps/wikijs-maintainer/obsidian/sync-service.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.122.0, src/apps/wikijs-maintainer/obsidian/sync-service.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Orchestrierung: Plan bauen, Drift pruefen, ausfuehren, Snapshot fortschreiben.
 // Die Entscheidung, WAS zu tun ist, liegt in core/sync-plan.ts — hier liegt nur,
 // WIE es ausgefuehrt wird.
@@ -118,9 +118,11 @@ export interface BuiltPlan {
 export class SyncService {
   constructor(private readonly deps: SyncDeps) {}
 
-  async buildPlan(): Promise<BuiltPlan> {
+  /** `readOnly`: nichts schreiben, auch die ausstehende Snapshot-Uebernahme nicht (`SnapshotStore.peekAll`). Der Plan ist derselbe. */
+  async buildPlan(opts: { readOnly?: boolean } = {}): Promise<BuiltPlan> {
     const collected = await collectLocalPages(this.deps.vault, this.deps.syncRoot(), this.deps.requiredFields);
-    const [snapshots, remotes] = await Promise.all([this.deps.store.loadAll(), this.deps.client.listPages()]);
+    const snapshotsOf = opts.readOnly === true ? this.deps.store.peekAll() : this.deps.store.loadAll();
+    const [snapshots, remotes] = await Promise.all([snapshotsOf, this.deps.client.listPages()]);
     return {
       entries: planSync({ locals: collected.pages, snapshots, remotes, locale: this.deps.locale }),
       meta: collected.meta,

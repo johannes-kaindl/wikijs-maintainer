@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.117.0, src/apps/wikijs-maintainer/obsidian/conflict-modal.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.122.0, src/apps/wikijs-maintainer/obsidian/conflict-modal.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Konflikt-Dialog: zeigt den Zeilen-Diff zwischen der zuletzt gepushten Fassung und
 // dem, was jetzt im Wiki steht, und laesst den Nutzer entscheiden. Bewusst KEIN
 // Merge — der kommt in V3; hier gilt "sehen, dann entscheiden".

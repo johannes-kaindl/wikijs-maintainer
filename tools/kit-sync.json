@@ -1,10 +1,10 @@
 {
   "sources": {
     "obsidian-kit": {
-      "ref": "0.117.0"
+      "ref": "1765f0a6a9d34c8dd992c9d4067d8ad45d6d8f79"
     },
     "code-kit": {
-      "ref": "0.97.0"
+      "ref": "0.103.0"
     }
   },
   "targets": [
@@ -45,7 +45,8 @@
         "redact",
         "is-record",
         "fold-case",
-        "regexp-escape"
+        "regexp-escape",
+        "cli-contract"
       ]
     },
     {
@@ -67,7 +68,8 @@
         "secrets",
         "request",
         "vault-folder",
-        "plugin-language"
+        "plugin-language",
+        "cli-actions"
       ],
       "rewrite": [
         [

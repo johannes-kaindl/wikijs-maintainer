@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.117.0, src/apps/wikijs-maintainer/core/transform.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.122.0, src/apps/wikijs-maintainer/core/transform.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Obsidian-Markdown → Wiki.js-Markdown. Einweg: aus dem Ergebnis laesst sich das
 // Original nicht zurueckrechnen — genau deshalb haelt der Snapshot beide Fassungen
 // (Roh und gepusht) getrennt (Spec § 3).

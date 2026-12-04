@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.117.0, src/apps/wikijs-maintainer/core/settings-types.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.122.0, src/apps/wikijs-maintainer/core/settings-types.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Settings-Datentyp und Merge. Pure — der Tab in src/obsidian/settings.ts rendert
 // diese Wahrheit, definiert sie aber nicht.
 import { clampIntField, validateSettings } from "../../../kit/settings_schema";

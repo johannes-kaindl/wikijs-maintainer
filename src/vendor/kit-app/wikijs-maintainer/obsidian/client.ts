@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.117.0, src/apps/wikijs-maintainer/obsidian/client.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.122.0, src/apps/wikijs-maintainer/obsidian/client.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // GraphQL-Transport ueber requestUrl (Spec: alles im Plugin, keine externen Helfer).
 // requestUrl kennt weder Timeout noch Abort — deshalb laeuft JEDER Aufruf durch das
 // Kit-`requestWithTimeout` (Frist, Fehler als Wert, auch ein synchroner Wurf, Token in Meldungen geschwaerzt).

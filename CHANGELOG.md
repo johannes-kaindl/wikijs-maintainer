@@ -4,8 +4,11 @@ All notable changes to this plugin. Format: [Keep a Changelog](https://keepachan
 
 ## [Unreleased]
 
+### Added
+- **Commands for the Obsidian command line** (Obsidian 1.12.2 or newer): `wikijs-maintainer:status`, `wikijs-maintainer:plan` (what a push or pull would do per page), `wikijs-maintainer:import-preview` (what an import of existing wiki pages would create and replace) and `wikijs-maintainer:test-connection`. All of them only read: nothing is written to the vault or the wiki, pushing, pulling and importing stay in the app. `plan` and `import-preview` also leave a pending copy of the snapshots into a newly set snapshot folder to the app. Answers carry neither the API key nor the wiki URL, and error messages are the plugin's own words, never the text of the server.
+
 ### Changed
-- The plugin's code now lives in obsidian-kit (app `wikijs-maintainer`); the plugin vendors it. Nothing changes in what you see or in your settings and sync snapshots. Kit pins move to obsidian-kit 0.117.0 (code-kit stays 0.97.0).
+- The plugin's code now lives in obsidian-kit (app `wikijs-maintainer`); the plugin vendors it. Nothing changes in what you see or in your settings and sync snapshots. Kit pins move to obsidian-kit 0.122.0 plus the commands above (pinned by commit until the next kit tag) and code-kit 0.103.0.
 
 ## [0.5.0] — 2026-12-02
 

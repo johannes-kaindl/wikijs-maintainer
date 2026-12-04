@@ -2,6 +2,8 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { App } from "obsidian";
 import { findVendoredCss, missingKitCss } from "./vendor/kit/kit-css";
+import { runCli } from "./vendor/kit/obsidian-mock";
+import { validateCliEnvelope, validateCliStatus } from "../src/vendor/kit/cli-contract";
 import WikijsMaintainerPlugin from "../src/main";
 
 describe("WikijsMaintainerPlugin (Verdrahtung)", () => {
@@ -16,6 +18,22 @@ describe("WikijsMaintainerPlugin (Verdrahtung)", () => {
     expect(seam.settings.syncRoot).toBe("_published");
     expect(typeof seam.saveSettings).toBe("function");
     expect(typeof seam.testConnection).toBe("function");
+  });
+
+  it("meldet Status und die lesenden Aktionen am Obsidian-CLI an; ohne Zugangsdaten verweigern sie", async () => {
+    const plugin = new WikijsMaintainerPlugin(new App() as never, { id: "wikijs-maintainer", name: "Wiki.js Maintainer", version: "0.0.0" } as never);
+    await plugin.onload();
+    const names = ["status", "plan", "import-preview", "test-connection"].map((a) => `wikijs-maintainer:${a}`);
+    expect(Object.keys((plugin as unknown as { cliHandlers: object }).cliHandlers)).toEqual(names);
+    const answer = async (name: string): Promise<unknown> => JSON.parse(await runCli(plugin, name, { format: "json" }));
+    const status = await answer(names[0] as string);
+    expect(validateCliStatus(status)).toEqual([]);
+    expect(status).toMatchObject({ data: { state: { url_set: false, api_key_set: false } } });
+    for (const name of names.slice(1)) {
+      const env = await answer(name);
+      expect(validateCliEnvelope(env)).toEqual([]);
+      expect(env).toMatchObject({ ok: false, error: { code: "refused" } });
+    }
   });
 
   it("styles.css trägt jede vendorte Kit-Stil-Konstante (WIKIJS_MAINTAINER_CSS)", () => {

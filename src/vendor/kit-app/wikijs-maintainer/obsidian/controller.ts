@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.117.0, src/apps/wikijs-maintainer/obsidian/controller.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.122.0, src/apps/wikijs-maintainer/obsidian/controller.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Verdrahtung der App: Einstellungen, Befehle, Status-Ansicht und die vier Abläufe (Push, Push all, Pull, Bestand übernehmen).
 import { Notice, type App, type Plugin, type TFile, type WorkspaceLeaf } from "obsidian";
 import { t } from "../../../kit/i18n";
@@ -20,10 +20,14 @@ import { obsidianSecretStore, secretStorageAvailable } from "../../../kit-obsidi
 import { confirmAction } from "../../../kit-obsidian/confirm";
 import { ensureVaultFolder } from "../../../kit-obsidian/vault-folder";
 import { vaultDirname } from "../../../kit/vault-path";
+import type { CliRegistration } from "../../../kit-obsidian/cli-actions";
+import { registerWikijsCli } from "./cli";
 
 /** Zustand und Abläufe der App: Einstellungen, Schlüsselbund, Befehle, Dienst-Aufbau. Fachlogik lebt in `../core/`. */
 export class WikijsController {
   settings: WikijsSettings = mergeWikijsSettings(null);
+  /** Was die Anmeldung am Obsidian-CLI ergeben hat; gesetzt in `start()`. */
+  cli!: CliRegistration;
 
   constructor(readonly plugin: Plugin) {}
 
@@ -31,7 +35,7 @@ export class WikijsController {
     return this.plugin.app;
   }
 
-  /** Lädt die Einstellungen und registriert Einstellungs-Tab, Status-Ansicht und Befehle. Die Sprache muss vorher stehen (`mountWikijsMaintainer`). */
+  /** Lädt die Einstellungen und registriert Einstellungs-Tab, Status-Ansicht, Befehle und CLI-Aktionen. Die Sprache muss vorher stehen (`mountWikijsMaintainer`). */
   async start(): Promise<void> {
     this.settings = mergeWikijsSettings(await this.plugin.loadData());
     // Der API-Schluessel gehoert in Obsidians Schluesselbund (seit minAppVersion 1.15.1
@@ -89,6 +93,8 @@ export class WikijsController {
         return true;
       },
     });
+
+    this.cli = registerWikijsCli(this.plugin, this);
   }
 
   /** Der Schluesselbund, oder `null`, wenn diese Obsidian-Version keinen hat (der Wert bleibt dann in data.json). */
@@ -111,7 +117,7 @@ export class WikijsController {
   // der Client trotzdem einen Endpunkt ("/graphql") und der Nutzer sieht einen
   // Transportfehler statt einer klaren Ansage. Der Guard steht am Anfang JEDES der
   // vier Commands -- vor jedem Aufbau eines Dienstes/Clients.
-  private hasCredentials(): boolean {
+  hasCredentials(): boolean {
     return this.settings.baseUrl.trim() !== "" && this.settings.apiKey.trim() !== "";
   }
 
@@ -146,16 +152,21 @@ export class WikijsController {
     });
   }
 
-  /** "Verbindung testen" im Einstellungs-Tab: listet die Seiten der eingestellten Sprache. Prueft
-   *  damit URL, Schluessel und Erreichbarkeit in einem Zug; Fehler laufen durch `describeError`. */
+  /** Die Probe hinter "Verbindung testen" (Einstellungs-Tab und CLI): listet die Seiten der eingestellten Sprache und liefert ihre
+   *  Anzahl. Prueft damit URL, Schluessel und Erreichbarkeit in einem Zug; wirft `WikiError`. */
+  async probeConnection(): Promise<number> {
+    return (await this.buildClient().listPages()).length;
+  }
+
+  /** "Verbindung testen" im Einstellungs-Tab; Fehler laufen durch `describeError`. */
   async testConnection(): Promise<void> {
     if (!this.hasCredentials()) {
       new Notice(t("notice.noUrl"));
       return;
     }
     try {
-      const pages = await this.buildClient().listPages();
-      new Notice(t("notice.connected", pages.length, this.settings.locale));
+      const pages = await this.probeConnection();
+      new Notice(t("notice.connected", pages, this.settings.locale));
     } catch (err) {
       new Notice(describeError(err));
     }

@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.117.0, src/apps/wikijs-maintainer/strings.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.122.0, src/apps/wikijs-maintainer/strings.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // UI-Strings. EN ist kanonisch (PROF-OBS-07), DE gleichwertig gepflegt. Der Test in
 // tests/settings.test.ts erzwingt Schluesselgleichheit — eine Sprache nachzuziehen
 // vergisst man sonst genau einmal pro Feature.

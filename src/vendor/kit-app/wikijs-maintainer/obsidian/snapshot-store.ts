@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.117.0, src/apps/wikijs-maintainer/obsidian/snapshot-store.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.122.0, src/apps/wikijs-maintainer/obsidian/snapshot-store.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Snapshots als Einzeldateien im Plugin-Datenordner (Spec § 2): data.json bleibt den
 // Settings vorbehalten, und ein defekter Snapshot reisst nicht den Bestand mit —
 // loadAll ueberspringt ihn, statt zu werfen.
@@ -28,17 +28,22 @@ export class SnapshotStore {
     return this.vaultFolder === "" ? this.legacyDir : this.vaultFolder;
   }
 
-  /** Beim ersten Laden mit neuem Ordner: Snapshots aus dem Plugin-Ordner kopieren (nicht
-   *  verschieben), sonst stuende der gesamte Bestand nach dem Umstellen auf `occupied`. Nur wenn
-   *  der Zielordner noch keinen Snapshot traegt — ein dort vorhandener Stand gewinnt. */
-  private async adoptLegacy(): Promise<void> {
-    if (this.vaultFolder === "") return;
+  /** Die Snapshots im Plugin-Ordner, deren Uebernahme in den gesetzten Vault-Ordner noch aussteht; leer, wenn nichts zu uebernehmen ist.
+   *  Nur wenn der Zielordner noch keinen Snapshot traegt — ein dort vorhandener Stand gewinnt. Liest nur. */
+  private async pendingLegacy(): Promise<string[]> {
+    if (this.vaultFolder === "") return [];
     if (await this.adapter.exists(this.dir)) {
       const present = await this.adapter.list(this.dir);
-      if (present.files.some((f) => f.endsWith(".json"))) return;
+      if (present.files.some((f) => f.endsWith(".json"))) return [];
     }
-    if (!(await this.adapter.exists(this.legacyDir))) return;
-    const legacy = (await this.adapter.list(this.legacyDir)).files.filter((f) => f.endsWith(".json"));
+    if (!(await this.adapter.exists(this.legacyDir))) return [];
+    return (await this.adapter.list(this.legacyDir)).files.filter((f) => f.endsWith(".json"));
+  }
+
+  /** Beim ersten Laden mit neuem Ordner: Snapshots aus dem Plugin-Ordner kopieren (nicht
+   *  verschieben), sonst stuende der gesamte Bestand nach dem Umstellen auf `occupied`. */
+  private async adoptLegacy(): Promise<void> {
+    const legacy = await this.pendingLegacy();
     if (legacy.length === 0) return;
     await ensureDir(this.adapter, this.dir);
     for (const file of legacy) {
@@ -52,8 +57,18 @@ export class SnapshotStore {
 
   async loadAll(): Promise<Snapshot[]> {
     await this.adoptLegacy();
-    if (!(await this.adapter.exists(this.dir))) return [];
-    const listing = await this.adapter.list(this.dir);
+    return this.readDir(this.dir);
+  }
+
+  /** Dieselben Snapshots wie `loadAll`, ohne etwas zu schreiben: steht die Uebernahme aus dem Plugin-Ordner noch aus, wird von dort
+   *  gelesen, statt zu kopieren. Fuer Leser, die nichts aendern duerfen (die CLI-Aktionen). */
+  async peekAll(): Promise<Snapshot[]> {
+    return this.readDir((await this.pendingLegacy()).length > 0 ? this.legacyDir : this.dir);
+  }
+
+  private async readDir(dir: string): Promise<Snapshot[]> {
+    if (!(await this.adapter.exists(dir))) return [];
+    const listing = await this.adapter.list(dir);
     const out: Snapshot[] = [];
     for (const file of listing.files) {
       // DataAdapter.list() liefert vollstaendige Pfade, nicht nur Dateinamen —
