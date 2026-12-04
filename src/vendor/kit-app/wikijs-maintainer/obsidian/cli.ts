@@ -91,6 +91,8 @@ interface PlanItem {
   state: SyncState;
   vault_path?: string;
   moved_from?: string;
+  /** Mehrere Notizen beanspruchen den Wiki-Pfad: ein Push blockt, gleich was der Zustand sagt. */
+  collision?: true;
   /** Pflichtfelder, ohne die ein Push blockt. */
   missing_fields?: string[];
 }
@@ -102,6 +104,7 @@ function itemOf(entry: SyncEntry, plan: BuiltPlan): PlanItem {
     state: entry.state,
     ...(entry.local === undefined ? {} : { vault_path: entry.local.vaultPath }),
     ...(entry.movedFrom === undefined ? {} : { moved_from: entry.movedFrom }),
+    ...(plan.collisions.some((c) => c.wikiPath === entry.wikiPath) ? { collision: true as const } : {}),
     ...(missing.length === 0 ? {} : { missing_fields: missing }),
   };
 }
@@ -109,8 +112,9 @@ function itemOf(entry: SyncEntry, plan: BuiltPlan): PlanItem {
 function itemLine(i: PlanItem): string {
   const note = i.vault_path === undefined ? "" : ` <- ${i.vault_path}`;
   const from = i.moved_from === undefined ? "" : ` (was ${i.moved_from})`;
+  const claimed = i.collision === undefined ? "" : "; a push is blocked, several notes claim this path";
   const missing = i.missing_fields === undefined ? "" : `; a push is blocked, missing fields: ${i.missing_fields.join(", ")}`;
-  return `${i.state}: ${i.wiki_path}${from}${note}; ${STATE_TEXT[i.state]}${missing}`;
+  return `${i.state}: ${i.wiki_path}${from}${note}; ${STATE_TEXT[i.state]}${claimed}${missing}`;
 }
 
 const more = (total: number, shown: number, limit: number, what: string): string[] => (total > shown ? [`${total - shown} more ${what} not shown (limit=${limit})`] : []);
