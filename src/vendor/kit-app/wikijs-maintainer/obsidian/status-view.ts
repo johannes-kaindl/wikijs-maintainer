@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.122.0, src/apps/wikijs-maintainer/obsidian/status-view.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.125.0, src/apps/wikijs-maintainer/obsidian/status-view.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Status-Ansicht: die eine Stelle, an der der Nutzer den Plan sieht, bevor er ihn
 // ausfuehrt. Sie rechnet nichts aus — planSync() hat das getan.
 import { ItemView, Notice, Setting, setIcon, type WorkspaceLeaf } from "obsidian";

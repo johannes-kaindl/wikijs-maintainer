@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.122.0, src/apps/wikijs-maintainer/obsidian/cli.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.125.0, src/apps/wikijs-maintainer/obsidian/cli.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /** Die Befehle des Plugins am Obsidian-CLI (Vertrag: code-kit `cli-contract`, Anmeldung: obsidian-kit `cli-actions`). Alle Aktionen lesen nur: Der Plan
  *  kommt aus demselben `SyncService.buildPlan` wie in der Status-Ansicht (hier ohne jeden Schreibzugriff), die Importvorschau aus demselben
  *  `previewImport` wie im Befehl, die Verbindungsprobe aus demselben `probeConnection` wie im Knopf. Geschrieben wird nur in der Oberfläche. Die Texte

@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.122.0, src/apps/wikijs-maintainer/core/page-meta.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.125.0, src/apps/wikijs-maintainer/core/page-meta.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Frontmatter → Wiki.js-Seitenmetadaten. Das Frontmatter selbst wird NIE gepusht
 // (Spec § 3): es ist Vault-Verwaltung, in der Wiki-Seite waere es sichtbarer Muell.
 // Ausgewertet werden nur title, description (Rueckfall summary), tags und wiki_published.

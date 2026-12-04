@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.122.0, src/apps/wikijs-maintainer/obsidian/controller.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.125.0, src/apps/wikijs-maintainer/obsidian/controller.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Verdrahtung der App: Einstellungen, Befehle, Status-Ansicht und die vier Abläufe (Push, Push all, Pull, Bestand übernehmen).
 import { Notice, type App, type Plugin, type TFile, type WorkspaceLeaf } from "obsidian";
 import { t } from "../../../kit/i18n";

@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.122.0, src/apps/wikijs-maintainer/obsidian/removal-modal.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.125.0, src/apps/wikijs-maintainer/obsidian/removal-modal.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Entfernen-Dialog: bei "removed-locally" fragt das Plugin nach, was mit der
 // Wiki-Seite geschehen soll. Depublizieren ist der Default (Spec § 3) — die Seite
 // verschwindet aus dem Wiki, ihre Historie bleibt. Loeschen ist unumkehrbar und

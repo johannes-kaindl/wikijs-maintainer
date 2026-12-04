@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.122.0, src/apps/wikijs-maintainer/core/queries.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.125.0, src/apps/wikijs-maintainer/core/queries.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // GraphQL-Dokumente fuer Wiki.js 2.x. Gegen die laufende Instanz gemessen —
 // Befund in docs/LAB.md; die Doku-Fassung ist NICHT die Quelle der Wahrheit.
 export const LIST_PAGES = `query { pages { list(orderBy: PATH) { id path title locale updatedAt } } }`;
