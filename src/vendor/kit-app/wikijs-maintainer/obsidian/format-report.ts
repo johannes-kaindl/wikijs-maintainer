@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.125.0, src/apps/wikijs-maintainer/obsidian/format-report.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.132.0, src/apps/wikijs-maintainer/obsidian/format-report.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Die Abschluss-Meldung des Sammel-Pushs.
 //
 // Warum eine eigene Datei und nicht drei Zeilen in main.ts: die Fassung dort

@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.125.0, src/apps/wikijs-maintainer/styles.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.132.0, src/apps/wikijs-maintainer/styles.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /** Styles der App Wiki.js Maintainer; das Plugin trägt sie als `styles.css` (Kopie dieser Konstante, Store-Artefakt). Nur Theme-Variablen (UI-STANDARD). */
 export const WIKIJS_MAINTAINER_CSS = `/* Wiki.js Maintainer — nur Theme-CSS-Variablen, keine festen Farben (UI-STANDARD.md). */
 

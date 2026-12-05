@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.125.0, src/apps/wikijs-maintainer/obsidian/describe-outcome.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.132.0, src/apps/wikijs-maintainer/obsidian/describe-outcome.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Ergebnis-Text fuer einen Push/Pull, an EINER Stelle statt zweimal (main.ts-Commands
 // UND status-view.ts). Pure bis auf den i18n-Import -- kein Notice hier, das bleibt
 // Sache der Aufrufer (main.ts / status-view.ts), sonst waere dieses Modul an Obsidian

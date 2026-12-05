@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.125.0, src/apps/wikijs-maintainer/obsidian/import-modal.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.132.0, src/apps/wikijs-maintainer/obsidian/import-modal.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // "Bestand uebernehmen": der Vorab-Bericht, was passieren wuerde, und die Wahl bei bereits
 // vorhandenen Notizen ("Wiki gewinnt" / "ueberspringen"). Schreibt nie ins Wiki; das sagt der
 // Dialog auch. Esc heisst Abbrechen, nie eine Uebernahme.
