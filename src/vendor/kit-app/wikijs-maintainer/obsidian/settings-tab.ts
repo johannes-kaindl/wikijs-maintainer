@@ -1,90 +1,123 @@
-// vendored from obsidian-kit@0.132.0, src/apps/wikijs-maintainer/obsidian/settings-tab.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.136.0, src/apps/wikijs-maintainer/obsidian/settings-tab.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Die Einstellungsseite ist deklarativ (`getSettingDefinitions()`, Floor 1.15.1): der Host zeichnet
 // daraus und fuehrt die Zeilen in seiner Settings-Suche. Ein eigenes `display()` gibt es nicht.
+// Die Seite baut die Kit-Uebersicht aus den Bereichen von `areas()` (Einstellungs-Angleichung Runde 2): unter 20 Zeilen
+// eine Seite mit Abschnitten, Hilfe-Zeile oben.
 
-import { PluginSettingTab, type App, type Setting, type SettingDefinitionItem } from "obsidian";
+import { PluginSettingTab, type App, type SettingDefinitionItem } from "obsidian";
 import { getLang, t } from "../../../kit/i18n";
-import { helpSettingDefinitionFor } from "../../../kit-obsidian/help-setting";
+import { createConnectionTest } from "../../../kit-obsidian/connection-test-setting";
+import { obsidianSecretStore, secretStorageAvailable } from "../../../kit-obsidian/secrets";
+import { secretSettingDefinition } from "../../../kit-obsidian/secret-setting";
+import { installSettingsOverviewRefresh, settingsOverviewDefinitions, type SettingsArea } from "../../../kit-obsidian/settings-overview";
+import { shortcutTimeoutDefinition } from "../../../kit-obsidian/shortcut-settings";
 import {
+  API_KEY_SECRET_ID,
+  DEFAULT_SETTINGS,
   TIMEOUT_SEC_MAX,
   TIMEOUT_SEC_MIN,
-  TIMEOUT_SEC_STEP,
   type WikijsSettings,
 } from "../core/settings-types";
 import type { WikijsController } from "./controller";
+import { describeError } from "./describe-outcome";
+
+/** Schluessel, deren Aenderung ein frueheres Testergebnis veraltet (Adresse, Zugang, Sprache der Probe). */
+const CONNECTION_KEYS: ReadonlySet<string> = new Set(["baseUrl", "apiKey", "locale"]);
 
 export class WikijsSettingsTab extends PluginSettingTab {
+  /** „Verbindung testen“: einmal je Tab, damit Ergebnis und laufender Test ein `update()` ueberleben (Kit `createConnectionTest`). */
+  private readonly connection = createConnectionTest({
+    lang: this.lang(),
+    desc: t("settings.test.desc"),
+    test: async () => {
+      if (!this.ctl.hasCredentials()) return { ok: false, message: t("notice.noUrl") };
+      try {
+        return { ok: true, message: t("notice.connected", await this.ctl.probeConnection(), this.ctl.settings.locale) };
+      } catch (err) {
+        return { ok: false, message: describeError(err) };
+      }
+    },
+  });
+
   constructor(
     app: App,
     private readonly ctl: WikijsController,
   ) {
     super(app, ctl.plugin);
+    installSettingsOverviewRefresh(this, () => this.areas());
   }
 
+  private lang(): "en" | "de" { return getLang() === "de" ? "de" : "en"; }
+
   getSettingDefinitions(): SettingDefinitionItem<keyof WikijsSettings>[] {
+    return settingsOverviewDefinitions({ help: { repo: "wikijs-maintainer" }, areas: this.areas(), lang: this.lang() }) as SettingDefinitionItem<keyof WikijsSettings>[];
+  }
+
+  /** Die Bereiche der Seite: ein Fachbereich fuer das Verhalten beim Abgleich, dann Ablage und Verbindung. */
+  private areas(): SettingsArea[] {
     return [
-      // §8 Hilfe-Zeile: erstes Element.
-      helpSettingDefinitionFor({ repo: "wikijs-maintainer", lang: getLang() }),
       {
-        name: t("settings.url"),
-        desc: t("settings.url.desc"),
-        control: { type: "text", key: "baseUrl", placeholder: t("settings.url.placeholder") },
+        kind: "fach", name: t("settings.area.sync"), desc: t("settings.area.sync.desc"),
+        items: [
+          {
+            name: t("settings.requiredFields"),
+            desc: t("settings.requiredFields.desc"),
+            control: { type: "text", key: "requiredFields", placeholder: t("settings.requiredFields.placeholder") },
+          },
+          {
+            name: t("settings.locale"),
+            desc: t("settings.locale.desc"),
+            control: { type: "text", key: "locale", placeholder: t("settings.locale.placeholder") },
+          },
+        ],
       },
       {
-        name: t("settings.key"),
-        desc: t("settings.key.desc"),
-        // Sprachfreie Suchbegriffe: ein maskiertes Feld ist nur ueber die Beschriftung zu finden,
-        // und die haengt an der UI-Sprache (Muster yijing-oracle, REGISTRY § Settings).
-        aliases: ["api key", "api-key", "apikey", "token", "bearer", "schluessel", "schlüssel"],
-        // Hatch statt Control: die deklarative API kennt keinen Passwort-Typ
-        // (`SettingTextControl` traegt nur `type: 'text'` und `placeholder`). Maskieren geht nur
-        // ueber `inputEl`.
-        render: (setting: Setting) => {
-          setting.addText((tx) => {
-            tx.inputEl.type = "password";
-            tx.setValue(this.ctl.settings.apiKey);
-            tx.onChange((v) => this.setControlValue("apiKey", v));
-          });
-        },
+        kind: "storage",
+        items: [
+          {
+            name: t("settings.root"),
+            desc: t("settings.root.desc"),
+            control: { type: "folder", key: "syncRoot" },
+          },
+          {
+            // D7: Ordnerfeld mit Autocomplete statt Textfeld; ein Schraegstrich am Ende wird beim Laden entfernt (`mergeWikijsSettings`).
+            name: t("settings.snapshots"),
+            desc: t("settings.snapshots.desc"),
+            control: { type: "folder", key: "snapshotFolder", placeholder: t("settings.snapshots.placeholder") },
+          },
+        ],
       },
       {
-        name: t("settings.root"),
-        desc: t("settings.root.desc"),
-        control: { type: "folder", key: "syncRoot" },
-      },
-      {
-        name: t("settings.snapshots"),
-        desc: t("settings.snapshots.desc"),
-        control: { type: "text", key: "snapshotFolder", placeholder: t("settings.snapshots.placeholder") },
-      },
-      {
-        name: t("settings.requiredFields"),
-        desc: t("settings.requiredFields.desc"),
-        control: { type: "text", key: "requiredFields", placeholder: t("settings.requiredFields.placeholder") },
-      },
-      {
-        name: t("settings.locale"),
-        desc: t("settings.locale.desc"),
-        control: { type: "text", key: "locale", placeholder: t("settings.locale.placeholder") },
-      },
-      {
-        name: t("settings.test"),
-        desc: t("settings.test.desc"),
-        aliases: ["connection", "verbindung", "test", "ping"],
-        render: (setting: Setting) => {
-          setting.addButton((b) => b.setButtonText(t("settings.test.button")).onClick(() => void this.ctl.testConnection()));
-        },
-      },
-      {
-        name: t("settings.timeout"),
-        control: {
-          type: "slider",
-          key: "timeoutSec",
-          min: TIMEOUT_SEC_MIN,
-          max: TIMEOUT_SEC_MAX,
-          step: TIMEOUT_SEC_STEP,
-          displayFormat: (v: number) => t("settings.timeout.sec", v),
-        },
+        kind: "connection",
+        items: [
+          {
+            name: t("settings.url"),
+            desc: t("settings.url.desc"),
+            control: { type: "text", key: "baseUrl", placeholder: t("settings.url.placeholder") },
+          },
+          // K3: Geheimnis-Zeile aus dem Kit. Der Schluesselbund ist die Ablage (Floor 1.15.1: immer da); `data.json` bekommt den Wert nie (`saveSettings` des Controllers).
+          secretSettingDefinition({
+            name: t("settings.key"),
+            desc: t("settings.key.desc"),
+            // Sprachfreie Suchbegriffe: ein maskiertes Feld ist nur ueber die Beschriftung zu finden, und die haengt an der UI-Sprache.
+            aliases: ["api key", "api-key", "apikey", "token", "bearer", "schluessel", "schlüssel"],
+            store: secretStorageAvailable(this.app) ? obsidianSecretStore(this.app) : null,
+            id: API_KEY_SECRET_ID,
+            value: () => this.ctl.settings.apiKey,
+            onChange: async (value) => {
+              this.ctl.settings.apiKey = value;
+              this.connection.reset();
+              await this.ctl.saveSettings();
+            },
+            lang: this.lang(),
+          }),
+          // K4: Knopf mit Ergebnis nach UI-STANDARD §8 (Status-Indikator) statt einer fluechtigen Meldung.
+          this.connection.definition(),
+          // D8: Zeitlimit in Sekunden; gespeichert wird hier ohnehin in Sekunden (`timeoutSec`), keine Umrechnung.
+          shortcutTimeoutDefinition<keyof WikijsSettings>({
+            key: "timeoutSec", defaultSeconds: DEFAULT_SETTINGS.timeoutSec, minSeconds: TIMEOUT_SEC_MIN, maxSeconds: TIMEOUT_SEC_MAX, desc: t("settings.timeout.desc"), lang: this.lang(),
+          }),
+        ],
       },
     ];
   }
@@ -94,7 +127,15 @@ export class WikijsSettingsTab extends PluginSettingTab {
   }
 
   async setControlValue(key: string, value: unknown): Promise<void> {
-    (this.ctl.settings as unknown as Record<string, unknown>)[key] = value;
+    (this.ctl.settings as unknown as Record<string, unknown>)[key] = key === "timeoutSec" ? clampTimeout(value, this.ctl.settings.timeoutSec) : value;
+    if (CONNECTION_KEYS.has(key)) this.connection.reset();
     await this.ctl.saveSettings();
   }
+}
+
+/** Ein Zeitlimit ausserhalb von 5 bis 120 Sekunden oder keine Zahl gilt nicht: das Feld nimmt es an (der Host prueft nur den Typ), gespeichert wird der naechste gueltige Wert. */
+function clampTimeout(value: unknown, previous: number): number {
+  const n = typeof value === "number" ? value : Number.NaN;
+  if (!Number.isFinite(n)) return previous;
+  return Math.min(TIMEOUT_SEC_MAX, Math.max(TIMEOUT_SEC_MIN, Math.round(n)));
 }

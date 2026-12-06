@@ -1,10 +1,10 @@
 {
   "sources": {
     "obsidian-kit": {
-      "ref": "0.132.0"
+      "ref": "0.136.0"
     },
     "code-kit": {
-      "ref": "0.112.0"
+      "ref": "0.115.0"
     }
   },
   "targets": [
@@ -57,7 +57,26 @@
         "clock",
         "confirm",
         "help-setting",
-        "choice-modal"
+        "choice-modal",
+        "connection-test-setting",
+        "folder-suggest",
+        "secret-setting",
+        "setting-body-host",
+        "setting-status",
+        "settings-overview",
+        "settings_walker",
+        "shortcut-settings",
+        "status-indicator"
+      ],
+      "rewrite": [
+        [
+          "../vendor/code-kit/pure/",
+          "../kit/"
+        ],
+        [
+          "../pure/",
+          "../kit/"
+        ]
       ]
     },
     {

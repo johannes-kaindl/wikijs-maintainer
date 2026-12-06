@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.132.0, src/apps/wikijs-maintainer/strings.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.136.0, src/apps/wikijs-maintainer/strings.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // UI-Strings. EN ist kanonisch (PROF-OBS-07), DE gleichwertig gepflegt. Der Test in
 // tests/settings.test.ts erzwingt Schluesselgleichheit — eine Sprache nachzuziehen
 // vergisst man sonst genau einmal pro Feature.
@@ -16,8 +16,6 @@ export const WIKIJS_MAINTAINER_STRINGS = {
     "settings.requiredFields.desc": "Comma-separated frontmatter keys every page must carry before it is pushed, e.g. seitentyp, pruefzyklus. A page missing one is shown as blocked with the field name, and Push all skips it. Empty (default): no check.",
     "settings.locale": "Wiki locale",
     "settings.locale.desc": "Locale of the wiki pages this plugin manages. New pages are created in it; pages of other locales are ignored.",
-    "settings.timeout": "Request timeout",
-    "settings.timeout.sec": "{0} s",
     "notice.noUrl": "Set the wiki URL and API key first.",
     "notice.noLocal": "Blocked: {0} has no local note to push (removed, wiki-only, or an orphaned snapshot).",
     "notice.remoteDeleted": "Blocked: {0} was deleted on the wiki. Recreating a deleted page isn't supported yet.",
@@ -95,9 +93,10 @@ export const WIKIJS_MAINTAINER_STRINGS = {
     "confirm.pushAll.body": "Push {0} page(s) to {1}? Pages that are blocked are skipped.",
     "confirm.pushAll.ok": "Push",
     "confirm.cancel": "Cancel",
-    "settings.test": "Test connection",
     "settings.test.desc": "Checks the Wiki URL and the API key by listing the pages of the configured locale.",
-    "settings.test.button": "Test",
+    "settings.area.sync": "Sync",
+    "settings.area.sync.desc": "Wiki language and required fields",
+    "settings.timeout.desc": "How long to wait for the wiki, in seconds.",
     "settings.url.placeholder": "https://wiki.example.org",
     "settings.locale.placeholder": "de",
     "settings.snapshots.placeholder": ".wikijs-snapshots",
@@ -134,8 +133,6 @@ export const WIKIJS_MAINTAINER_STRINGS = {
     "settings.requiredFields.desc": "Kommagetrennte Frontmatter-Schlüssel, die jede Seite vor dem Push tragen muss, z. B. seitentyp, pruefzyklus. Fehlt eines, erscheint die Zeile als blockiert mit dem Feldnamen, und Alle pushen überspringt sie. Leer (Standard): keine Prüfung.",
     "settings.locale": "Wiki-Sprache",
     "settings.locale.desc": "Sprache der Wiki-Seiten, die dieses Plugin verwaltet. Neue Seiten entstehen in ihr; Seiten anderer Sprachen werden ignoriert.",
-    "settings.timeout": "Zeitlimit je Anfrage",
-    "settings.timeout.sec": "{0} s",
     "notice.noUrl": "Erst Wiki-URL und API-Schlüssel eintragen.",
     "notice.noLocal": "Blockiert: {0} hat keine lokale Notiz zum Pushen (entfernt, nur im Wiki, oder ein verwaister Snapshot).",
     "notice.remoteDeleted": "Blockiert: {0} wurde im Wiki gelöscht. Eine gelöschte Seite neu anzulegen wird noch nicht unterstützt.",
@@ -213,9 +210,10 @@ export const WIKIJS_MAINTAINER_STRINGS = {
     "confirm.pushAll.body": "{0} Seite(n) nach {1} pushen? Blockierte Seiten werden übersprungen.",
     "confirm.pushAll.ok": "Pushen",
     "confirm.cancel": "Abbrechen",
-    "settings.test": "Verbindung testen",
     "settings.test.desc": "Prüft Wiki-URL und API-Schlüssel, indem die Seiten der eingestellten Sprache gelistet werden.",
-    "settings.test.button": "Testen",
+    "settings.area.sync": "Abgleich",
+    "settings.area.sync.desc": "Wiki-Sprache und Pflichtfelder",
+    "settings.timeout.desc": "Wie lange auf das Wiki gewartet wird, in Sekunden.",
     "settings.url.placeholder": "https://wiki.example.org",
     "settings.locale.placeholder": "de",
     "settings.snapshots.placeholder": ".wikijs-snapshots",
