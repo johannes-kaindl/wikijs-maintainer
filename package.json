@@ -30,13 +30,14 @@
     "shots:check": "D=\"${DOCS_ROOT:-$HOME/Projects/jkaindl/workspace/_docs}\"; test -f \"$D/readme/readme_lint.py\" || D=../../_docs; if test -f \"$D/readme/readme_lint.py\"; then python3 \"$D/readme/readme_lint.py\" .; else echo 'shots:check uebersprungen: readme_lint.py weder unter DOCS_ROOT bzw. ~/Projects/jkaindl/workspace/_docs noch unter ../../_docs (maintainer-lokal)'; fi"
   },
   "devDependencies": {
-    "@types/node": "^20.11.0",
-    "esbuild": "^0.21.0",
+    "@types/node": "^22.20.7",
+    "esbuild": "^0.28.2",
     "eslint": "^9.39.5",
     "eslint-plugin-obsidianmd": "^0.6.0",
     "obsidian": "^1.13.1",
     "typescript": "^5.4.0",
     "typescript-eslint": "^8.65.0",
-    "vitest": "^1.6.0"
+    "vite": "^7.3.8",
+    "vitest": "^5.1.2"
   }
 }
