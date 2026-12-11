@@ -1112,7 +1112,8 @@ async function main(): Promise<void> {
       app.setting.open();
       app.setting.openTabById(${JSON.stringify(PLUGIN_ID)});
       const tab = app.setting.activeTab;
-      const defs = tab.getSettingDefinitions();
+      // Die Kit-Übersicht liefert Abschnitte: die Zeilen stehen in items der Gruppen, die Hilfe-Zeile daneben.
+      const defs = tab.getSettingDefinitions().flatMap((d) => d.items ?? [d]);
       const soll = defs.map((d) => d.name);
       const namen = () => [...tab.containerEl.querySelectorAll(".setting-item-name")].map((e) => e.textContent);
       for (let i = 0; i < 40 && !soll.every((n) => namen().includes(n)); i++) await warte(150);
@@ -1135,10 +1136,12 @@ async function main(): Promise<void> {
 
       // Der Test-Knopf steht in der vorletzten Zeile (vor dem Zeitlimit).
       zeile(soll[soll.length - 2])?.querySelector("button")?.click();
+      // Das Ergebnis steht als Status-Indikator in der Seite (Kit createConnectionTest), nicht als Notice.
       let meldung = "KEINE MELDUNG";
       for (let i = 0; i < 80; i++) {
-        const n = document.querySelector(".notice") ?? activeDocument.querySelector(".notice");
-        if (n) { meldung = n.textContent ?? ""; break; }
+        const text = zeile(soll[soll.length - 2])?.querySelector(".okit-status-label")?.textContent
+          ?? tab.containerEl.querySelector(".okit-status-label")?.textContent ?? "";
+        if (/connected|verbunden|reject|failed|fehl/i.test(text)) { meldung = text; break; }
         await warte(150);
       }
       return { soll, fehlen: soll.filter((n) => !namen().includes(n)), maskiert, gespeichert, zurueck, meldung };
