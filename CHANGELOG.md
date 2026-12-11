@@ -4,9 +4,14 @@ All notable changes to this plugin. Format: [Keep a Changelog](https://keepachan
 
 ## [Unreleased]
 
+### Added
+
+- The help row in the settings has a new button, “Request a feature”.
+
 ### Changed
 
 - **Settings page:** the settings open as one overview with sections and a short value per row. The time limit is a number field instead of a slider; your stored value is kept.
+- Settings page grouped into sections with a native folder picker, a masked API key row and an inline connection test; the timeout field now stores exactly what it shows.
 
 ## [0.6.0] — 2026-12-06
 

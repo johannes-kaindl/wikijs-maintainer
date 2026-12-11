@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.136.0, src/apps/wikijs-maintainer/styles.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.149.0, src/apps/wikijs-maintainer/styles.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /** Styles der App Wiki.js Maintainer; das Plugin trägt sie als `styles.css` (Kopie dieser Konstante, Store-Artefakt), danach die Konstanten der Kit-Bausteine der Einstellungsseite: `SETTINGS_OVERVIEW_CSS` (`settings-overview`), `SETTING_STATUS_CSS` (`setting-status`: Geheimnis-Zeile, Verbindungstest) und `STATUS_INDICATOR_CSS` (`status-indicator`). Nur Theme-Variablen (UI-STANDARD). */
 export const WIKIJS_MAINTAINER_CSS = `/* Wiki.js Maintainer — nur Theme-CSS-Variablen, keine festen Farben (UI-STANDARD.md). */
 
@@ -46,12 +46,16 @@ export const WIKIJS_MAINTAINER_CSS = `/* Wiki.js Maintainer — nur Theme-CSS-Va
 }
 /* Eigene Zeilen im Block stehen schon eingerückt: ihr seitlicher Abstand entfällt, auch in einer Hülle. */
 .setting-group .okit-setting-body:not(.setting-item) > * { --setting-items-padding-x: 0px; }
+/* Eine Überschrift (setHeading) rückt Obsidian mit eigenem seitlichem Innenabstand ein, nicht über die Variable oben: ohne diese Regel stünde sie doppelt eingerückt (gemessen 318 statt 302 px, llm-endpoint-manager). */
+.setting-group .okit-setting-body:not(.setting-item) .setting-item.setting-item-heading { padding-inline: 0; }
 /* Anderer Inhalt bekommt oben und unten den Zeilenabstand; steht vorn oder hinten eine eigene Zeile, bringt sie ihn mit. */
 .setting-group .okit-setting-body:not(.setting-item) > :first-child:not(.setting-item) { margin-top: var(--setting-items-padding-y); }
 .setting-group .okit-setting-body:not(.setting-item) > :last-child:not(.setting-item) { margin-bottom: var(--setting-items-padding-y); }
 .setting-group .okit-setting-body:not(.setting-item) > :first-child:not(.setting-item) > .setting-item:first-child { padding-top: 0; }
 .setting-group .okit-setting-body:not(.setting-item) > :first-child:not(.setting-item) > .setting-item:first-child::before { content: none; }
 .setting-group .okit-setting-body:not(.setting-item) > :last-child:not(.setting-item) > .setting-item:last-child { padding-bottom: 0; }
+/* Eine geschlossene Klapp-Sektion (collapsibleSection) am Ende des Wirts: unter ihrer Überschrift steht nichts, die Linie trennte nur Leerraum ab. */
+.setting-group .okit-setting-body:not(.setting-item) > .okit-collapsible.is-collapsed:last-child > .okit-collapsible-header { border-bottom: 0; }
 
 /* Status-Indikator der Warnzeilen (Kit: STATUS_INDICATOR_CSS, src/obsidian/status-indicator.ts) */
 .okit-status { display: flex; gap: var(--size-2-2); align-items: center; font-size: var(--font-ui-small); color: var(--text-muted); }

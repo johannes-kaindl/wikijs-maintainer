@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.136.0, src/apps/wikijs-maintainer/obsidian/controller.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.149.0, src/apps/wikijs-maintainer/obsidian/controller.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Verdrahtung der App: Einstellungen, Befehle, Status-Ansicht und die vier Abläufe (Push, Push all, Pull, Bestand übernehmen).
 import { Notice, type App, type Plugin, type TFile, type WorkspaceLeaf } from "obsidian";
 import { t } from "../../../kit/i18n";
@@ -115,8 +115,8 @@ export class WikijsController {
 
   // Minor-Befund „Verwaister i18n-Schluessel notice.noUrl": ohne Wiki-URL/API-Key baut
   // der Client trotzdem einen Endpunkt ("/graphql") und der Nutzer sieht einen
-  // Transportfehler statt einer klaren Ansage. Der Guard steht am Anfang JEDES der
-  // vier Commands -- vor jedem Aufbau eines Dienstes/Clients.
+  // Transportfehler statt einer klaren Ansage. Der Guard steht am Anfang jedes Ablaufs,
+  // der das Wiki anspricht -- vor jedem Aufbau eines Dienstes/Clients.
   hasCredentials(): boolean {
     return this.settings.baseUrl.trim() !== "" && this.settings.apiKey.trim() !== "";
   }
@@ -286,11 +286,8 @@ export class WikijsController {
   }
 
   // Pull ueber die aktive Datei: der Wiki-Pfad kommt wie bei pushCurrent aus dem
-  // Vault-Pfad. Das deckt nur `remote-changed` ab (eine bereits lokal vorhandene
-  // Seite hat einen aktiven Vault-Pfad) — `new-remote`-Seiten haben noch keine
-  // lokale Datei und damit keinen aktiven Kontext, der diesen Command ausloesen
-  // koennte. Ein "alle offenen Pulls anzeigen"-Weg ohne aktive Datei ist hier
-  // bewusst NICHT gebaut (s. Bedenken im Task-Report).
+  // Vault-Pfad, der Command erreicht also nur Seiten mit lokaler Notiz. `new-remote`-Seiten
+  // haben noch keine; sie holt der Pull-Knopf der Status-Ansicht (`status-view.ts`).
   async pullCurrent(file: TFile): Promise<void> {
     if (!this.hasCredentials()) {
       new Notice(t("notice.noUrl"));

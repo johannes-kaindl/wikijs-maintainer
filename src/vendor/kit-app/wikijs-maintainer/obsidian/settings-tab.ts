@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.136.0, src/apps/wikijs-maintainer/obsidian/settings-tab.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.149.0, src/apps/wikijs-maintainer/obsidian/settings-tab.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Die Einstellungsseite ist deklarativ (`getSettingDefinitions()`, Floor 1.15.1): der Host zeichnet
 // daraus und fuehrt die Zeilen in seiner Settings-Suche. Ein eigenes `display()` gibt es nicht.
 // Die Seite baut die Kit-Uebersicht aus den Bereichen von `areas()` (Einstellungs-Angleichung Runde 2): unter 20 Zeilen
@@ -127,15 +127,8 @@ export class WikijsSettingsTab extends PluginSettingTab {
   }
 
   async setControlValue(key: string, value: unknown): Promise<void> {
-    (this.ctl.settings as unknown as Record<string, unknown>)[key] = key === "timeoutSec" ? clampTimeout(value, this.ctl.settings.timeoutSec) : value;
+    (this.ctl.settings as unknown as Record<string, unknown>)[key] = value;
     if (CONNECTION_KEYS.has(key)) this.connection.reset();
     await this.ctl.saveSettings();
   }
-}
-
-/** Ein Zeitlimit ausserhalb von 5 bis 120 Sekunden oder keine Zahl gilt nicht: das Feld nimmt es an (der Host prueft nur den Typ), gespeichert wird der naechste gueltige Wert. */
-function clampTimeout(value: unknown, previous: number): number {
-  const n = typeof value === "number" ? value : Number.NaN;
-  if (!Number.isFinite(n)) return previous;
-  return Math.min(TIMEOUT_SEC_MAX, Math.max(TIMEOUT_SEC_MIN, Math.round(n)));
 }
