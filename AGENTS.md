@@ -27,7 +27,7 @@ Das gegen die laufende Instanz gemessene GraphQL-Schema (statt aus der Doku abge
 
 ## Verbindlicher Rahmen
 
-Es gilt das Dach-`AGENTS.md` (`../AGENTS.md`, wird automatisch geladen): Kit-first (`REGISTRY.md` vor jeder Neuentwicklung prüfen), `UI-STANDARD.md` vor UI-Arbeit, eigener Release-Takt, Release-Infra über Skill `plugin-release-setup`, Test-Setup über Skill `obsidian-plugin-test-pattern`.
+Es gilt das Dach-`AGENTS.md` (`../../AGENTS.md`, wird automatisch geladen): Kit-first (`REGISTRY.md` vor jeder Neuentwicklung prüfen), `UI-STANDARD.md` vor UI-Arbeit, eigener Release-Takt, Release-Infra über Skill `plugin-release-setup`, Test-Setup über Skill `obsidian-plugin-test-pattern`.
 
 ## Tragende Entscheidungen (aus der Spec)
 
@@ -40,7 +40,7 @@ Es gilt das Dach-`AGENTS.md` (`../AGENTS.md`, wird automatisch geladen): Kit-fir
 
 ## Kit-first-Anker
 
-Seit Welle 41 liegt der gesamte Plugin-Code im Kit (`obsidian-kit/src/apps/wikijs-maintainer/`, Tests dort unter `tests/apps/wikijs-maintainer/`); im Repo stehen `src/main.ts` (ruft `mountWikijsMaintainer`), Manifest, `styles.css` (Kopie von `WIKIJS_MAINTAINER_CSS`), Doku, Treiber und ein Verdrahtungstest. Eine Fachänderung geht deshalb über einen Kit-Branch, Kit-Gate, Tag und Neu-Vendoring. Vendoring aus `../obsidian-kit` und `../../libs/code-kit` (verbatim, Re-Sync über `tools/sync-kit.sh`, Pins und Modulliste in `tools/kit-sync.json`, nie von Hand editieren).
+Seit Welle 41 liegt der gesamte Plugin-Code im Kit (`obsidian-kit/src/apps/wikijs-maintainer/`, Tests dort unter `tests/apps/wikijs-maintainer/`); im Repo stehen `src/main.ts` (ruft `mountWikijsMaintainer`), Manifest, `styles.css` (Kopie von `WIKIJS_MAINTAINER_CSS`), Doku, Treiber und ein Verdrahtungstest. Eine Fachänderung geht deshalb über einen Kit-Branch, Kit-Gate, Tag und Neu-Vendoring. Vendoring aus `../obsidian-kit` und `../../../libs/code-kit` (verbatim, Re-Sync über `tools/sync-kit.sh`, Pins und Modulliste in `tools/kit-sync.json`, nie von Hand editieren).
 
 **Bewusst nicht übernommen:** `endpoint_config` — das ist die LLM-Endpunkt-Form; hier reichen URL + API-Key.
 

@@ -49,10 +49,10 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { cwd } from "node:process";
-import { Cdp, attachTo, beimAbbruch, bereiteInstanzVor, clearNotices, istAbgebrochen, ladePluginNeu, pollUntil, requireVisible, schliesseEinstellungen } from "../../tools/obsidian-cdp/cdp.js";
-import { mobilAus, mobilEin } from "../../tools/obsidian-cdp/chat-layout.js";
-import { capture } from "../../tools/obsidian-cdp/shot.js";
-import { createBilanz, parseArgs, runDriver } from "../../tools/obsidian-cdp/bilanz.js";
+import { Cdp, attachTo, beimAbbruch, bereiteInstanzVor, clearNotices, istAbgebrochen, ladePluginNeu, pollUntil, requireVisible, schliesseEinstellungen } from "../../../tools/obsidian-cdp/cdp.js";
+import { mobilAus, mobilEin } from "../../../tools/obsidian-cdp/chat-layout.js";
+import { capture } from "../../../tools/obsidian-cdp/shot.js";
+import { createBilanz, parseArgs, runDriver } from "../../../tools/obsidian-cdp/bilanz.js";
 import { startWikiStub, type RunningWikiStub } from "./demo-wikijs.js";
 
 const PLUGIN_ID = "wikijs-maintainer";
