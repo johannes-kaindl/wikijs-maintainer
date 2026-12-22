@@ -4,6 +4,11 @@ All notable changes to this plugin. Format: [Keep a Changelog](https://keepachan
 
 ## [Unreleased]
 
+### Fixed
+
+- New pages get file names that follow the filename policy; the wiki title is kept in the note where the file name differs.
+- Legacy snapshots are also found when the configured folder uses decomposed (NFD) names.
+
 ### Added
 
 - The help row in the settings has a new button, “Request a feature”.
