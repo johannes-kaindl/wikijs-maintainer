@@ -1,7 +1,7 @@
 # SMOKE — Prüfliste gegen echtes Obsidian + echtes Wiki.js
 
 > [!tip] Ein Teil dieser Punkte läuft automatisch
-> `npm run smoke:gui -- --port <port>` fährt sie gegen eine laufende Zweitinstanz und den Wiki.js-Stub (`--live`: gegen die konfigurierte Instanz). `--bilder <ordner>` legt zusätzlich Bilder der Einstellungsseite ab (Desktop und Mobil-Emulation, hell und dunkel).
+> `npm run smoke:gui -- --port <port>` fährt sie gegen eine laufende Zweitinstanz und den Wiki.js-Stub (`--live`: gegen die konfigurierte Instanz; `--echt`: gegen die Instanz aus dem Schlüsselbund-Eintrag `wikijs-maintainer-smoke`, der Schlüssel bleibt im Speicher; `--probe-zugang`: derselbe Weg mit erfundenen Werten). `--bilder <ordner>` legt zusätzlich Bilder der Einstellungsseite ab (Desktop und Mobil-Emulation, hell und dunkel).
 >
 > Der Smoke läuft in einer **Zweitinstanz** mit eigenem Profil und eigenem Port, nie in der regulären Instanz: `.asar` der regulären Instanz ins `--user-data-dir` kopieren, den Vault `wikijs-maintainer` (aus dem Fixture: `npm run build && npm run shots -- --setup`) und `"language":"en"` in dessen `obsidian.json` eintragen, mit `--remote-debugging-port=<port>` starten und den CDP-Lock für den Port halten. Vertrauensdialog und Restricted Mode erledigt der Treiber selbst. Aufruf: `npm run smoke:gui -- --port <port>`.
 >
