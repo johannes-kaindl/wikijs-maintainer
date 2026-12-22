@@ -58,7 +58,7 @@ Seit Welle 41 liegt der gesamte Plugin-Code im Kit (`obsidian-kit/src/apps/wikij
 ## Struktur
 
 - `src/main.ts` — Verdrahtung: `mountWikijsMaintainer(this)`.
-- `src/vendor/kit-app/wikijs-maintainer/` — die vendorte App: `core/` (rein, mit `queries.ts`), `obsidian/` (Controller, Client, Settings-Tab, Status-View, Modals), `strings.ts` (DE/EN, EN kanonisch, PROF-OBS-07), `styles.ts`, `index.ts`.
+- `src/vendor/kit-app/wikijs-maintainer/` — die vendorte App: `core/` (rein; die GraphQL-Abfragen liegen in `src/vendor/kit/wikijs-api.ts`), `obsidian/` (Controller, Client, Settings-Tab, Status-View, Modals), `strings.ts` (DE/EN, EN kanonisch, PROF-OBS-07), `styles.ts`, `index.ts`.
 - `src/vendor/kit` + `src/vendor/kit-obsidian/` — verbatim vendorte Kit-Module, die die App braucht.
 - `tests/main.test.ts` — Verdrahtungstest samt Wächter, dass `styles.css` die Kit-Konstante trägt.
 
