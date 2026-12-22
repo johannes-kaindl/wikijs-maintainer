@@ -1,7 +1,8 @@
 /**
  * GUI-Smoke-Treiber — fährt die mechanisch entscheidbaren Punkte aus `docs/SMOKE.md`
  * gegen ein **laufendes** Obsidian und einen **lokalen Wiki.js-Stub** (`scripts/demo-wikijs.ts`).
- * Mit `--live` fährt er stattdessen gegen die in den Plugin-Einstellungen konfigurierte echte Instanz.
+ * Mit `--live` fährt er stattdessen gegen die in den Plugin-Einstellungen konfigurierte echte Instanz, mit `--echt` gegen die
+ * Instanz aus dem macOS-Schlüsselbund (`scripts/smoke-zugang.ts`).
  *
  * Warum getrackt (CORE-TEST-02 b): Der erste Hand-Durchlauf am 2026-08-12 kam bis
  * Punkt 11 und fand dort einen echten Fehler — `pages.update` verlangt `content` und
@@ -20,20 +21,23 @@
  * Lauf: `tools/obsidian-cdp/messlauf.sh` (Dach, README § Messlauf in einem Aufruf) startet die Zweitinstanz, hält den Lock (`--exclusive focus`, davor, mit `export`)
  * und räumt auf; das Rezept steht nur dort. Für diesen Treiber: `REPO=wikijs-maintainer SETUP_BEFEHL='npm run shots -- --setup'`.
  *
- * Das Smoke-Ziel ist standardmäßig der **Stub**: der Treiber startet ihn im eigenen Prozess (Port 0),
- * setzt Wiki-URL und einen ASCII-Platzhalter-Schlüssel in die Plugin-Einstellungen und schreibt am
- * Ende die vorherigen Werte zurück (der Schlüssel liegt über `saveSettings` im Schlüsselbund, der
- * Eintrag `wikijs-maintainer-api-key` wird gelöscht, wenn vorher keiner da war). Mit `--live` sind
- * Wiki-URL und API-Schlüssel der **echten Instanz** aus den Plugin-Einstellungen das Ziel; fehlen
- * sie, ist jeder Prüfpunkt „nichts gemessen“ (Exit 1), nicht grün.
+ * Das Smoke-Ziel ist standardmäßig der **Stub**: der Treiber startet ihn im eigenen Prozess (Port 0). Mit `--echt` kommen
+ * Wiki-URL und API-Schlüssel aus dem Schlüsselbund-Eintrag `wikijs-maintainer-smoke`. In beiden Fällen bleibt der Schlüssel im
+ * Speicher der Instanz: Der Treiber fängt `saveData` und den Schlüsselbund-Eintrag des Plugins für den Lauf ab, weder
+ * `data.json` noch der Schlüsselbund der Test-Instanz sehen ihn (Punkt 18). `--probe-zugang` fährt den Schlüsselbund-Weg mit
+ * erfundenen Werten gegen den Stub (Eintrag anlegen, lesen, entfernen). Mit `--live` sind Wiki-URL und API-Schlüssel der
+ * **echten Instanz** aus den Plugin-Einstellungen das Ziel; fehlen sie, ist jeder Prüfpunkt „nichts gemessen“ (Exit 1).
  *
  * ```bash
+ * # einmal anlegen (fragt den Schlüssel verdeckt ab):
+ * security add-generic-password -U -s wikijs-maintainer-smoke -a https://… -w
+ * npm run smoke:gui -- --port <port> --echt
  * npm run smoke:gui -- --port <port>                # gegen Stub, Vault-Name: wikijs-maintainer
  * npm run smoke:gui -- --port <port> --live         # gegen die konfigurierte Wiki-Instanz
  * npm run smoke:gui -- --port <port> --keep         # Testnotizen stehen lassen
  * ```
  *
- * ⚠️ Mit `--live` schreibt der Treiber in die konfigurierte Wiki-Instanz; gegen den Stub in dessen
+ * ⚠️ Mit `--echt` und `--live` schreibt der Treiber in die konfigurierte Wiki-Instanz; gegen den Stub in dessen
  * Speicher. Er legt ausschließlich Seiten unter dem Präfix `zz-smoke-` an und löscht sie im
  * `finally` wieder — auch nach einem Abbruch. Er fasst keine andere Seite an.
  *
@@ -46,7 +50,9 @@
 // importiert, nicht vendored: sie ist plugin-neutral und lief zuvor byte-identisch in
 // sechs Repos. Fehlt das Dach (fremder Checkout), bricht esbuild beim Auflösen ab — das
 // ist die gewollte Meldung. Was ihr fehlt, wird DORT ergänzt, nicht hier nachgebaut.
-import { mkdirSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { cwd } from "node:process";
 import { Cdp, attachTo, beimAbbruch, bereiteInstanzVor, clearNotices, istAbgebrochen, ladePluginNeu, pollUntil, requireVisible, schliesseEinstellungen } from "../../../tools/obsidian-cdp/cdp.js";
@@ -54,6 +60,7 @@ import { mobilAus, mobilEin } from "../../../tools/obsidian-cdp/chat-layout.js";
 import { capture } from "../../../tools/obsidian-cdp/shot.js";
 import { createBilanz, parseArgs, runDriver } from "../../../tools/obsidian-cdp/bilanz.js";
 import { startWikiStub, type RunningWikiStub } from "./demo-wikijs.js";
+import { SCHLUESSELBUND_DIENST, zugangAusSchluesselbund, type Security, type Zugang } from "./smoke-zugang.js";
 
 const PLUGIN_ID = "wikijs-maintainer";
 const STATUS_VIEW = "wikijs-status";
@@ -87,6 +94,7 @@ const PUNKTE = [
   "15. Umbenannte Notiz: Seite wird verschoben (pages.move), Id bleibt, kein Anlegen und kein Entfernen-Dialog",
   "16. Bestand übernehmen: Wiki-Seite wird zur Notiz mit Snapshot, im Wiki wird nichts geschrieben",
   "17. Einstellungsseite: alle Zeilen gezeichnet, Schlüssel maskiert, Eingabe wird gespeichert, „Verbindung testen“ antwortet",
+  "18. Der Zugang des Laufs steht weder in data.json noch im Vault noch im Schlüsselbund der Instanz",
 ] as const;
 
 const bilanz = createBilanz({ punkte: PUNKTE });
@@ -245,6 +253,16 @@ async function fuehreCommandAus(cdp: Cdp, file: string | null, commandId: string
   return cdp.evaluate<string>(runCommand(file, commandId, timeoutMs));
 }
 
+const security: Security = (a) => execFileSync("security", a, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+
+/** Dateien unter `ordner` (rekursiv), die `geheimnis` im Klartext tragen. */
+function dateienMit(ordner: string, geheimnis: string): string[] {
+  return readdirSync(ordner, { recursive: true, withFileTypes: true })
+    .filter((e) => e.isFile())
+    .map((e) => join(e.parentPath, e.name))
+    .filter((f) => readFileSync(f).includes(geheimnis));
+}
+
 /** Bilder der Einstellungsseite (`--bilder <ordner>`): Desktop hell und dunkel, danach Mobil-Emulation hell und dunkel.
  *  Die Seite muss offen sein. Liefert die Verbindung zurück, weil `emulateMobile` Obsidian neu lädt. */
 async function einstellungsBilder(cdp: Cdp, port: number, vault: string, ordner: string): Promise<Cdp> {
@@ -311,6 +329,13 @@ async function main(): Promise<void> {
   const port = Number(portRaw);
   const keep = args.has("keep");
   const live = args.has("live");
+  const echt = args.has("echt");
+  const probe = args.has("probe-zugang");
+  if ([live, echt, probe].filter(Boolean).length > 1) throw new Error("--live, --echt und --probe-zugang schließen einander aus.");
+  // Vor dem Andocken: ein fehlender Eintrag soll den Lauf beenden, bevor er etwas anfasst.
+  const zugangEcht: Zugang | null = echt ? zugangAusSchluesselbund(args.value("schluesselbund") ?? SCHLUESSELBUND_DIENST, security) : null;
+  let probeDienst: string | null = null;
+  let zugang: Zugang | null = null;
   const vault = args.value("vault") ?? PLUGIN_ID;
 
   console.log(`GUI-Smoke — Obsidian auf Port ${port}`);
@@ -337,6 +362,8 @@ async function main(): Promise<void> {
    *  Schlüsselbund keiner stehen (`saveSettings` hat den Platzhalter dort abgelegt). */
   const restoreSettings = (): string => `
     const p = app.plugins.plugins[${JSON.stringify(PLUGIN_ID)}];
+    // Zuerst die Sperren des Laufs lösen, dann erst den alten Stand speichern.
+    if (p.smokeSperre) { delete p.saveData; app.secretStorage.setSecret = p.smokeSperre; delete p.smokeSperre; }
     p.settings.apiKey = ${JSON.stringify(previousApiKey ?? "")};
     p.settings.baseUrl = ${JSON.stringify(previousBaseUrl)};
     await p.saveSettings();
@@ -351,6 +378,10 @@ async function main(): Promise<void> {
   // `previousApiKey` ist zum Zeitpunkt des Signals der jeweils aktuelle Wert (per closure, kein Snapshot).
   // Aufräumen darf nie am Ergebnis hängen: auch ein abgebrochener Lauf gibt Vault und Wiki so zurück, wie er sie vorfand.
   const zustandZurueck = async (): Promise<void> => {
+    if (probeDienst !== null) {
+      try { security(["delete-generic-password", "-s", probeDienst]); } catch { console.log(`  ! Probe-Eintrag ${probeDienst} von Hand entfernen`); }
+      probeDienst = null;
+    }
     if (previousApiKey !== null) {
       await cdp.evaluate(restoreSettings()).catch(() => { console.log("  ! Einstellungen konnten nicht zurueckgeschrieben werden — von Hand pruefen"); });
     }
@@ -430,19 +461,6 @@ async function main(): Promise<void> {
         return;
       }
       record(PUNKTE[0], true, `Wiki ${plugin.baseUrl} (live)`);
-    } else {
-      // Gegenstelle ist der Stub. Einstellungen setzen, bevor das Plugin neu geladen wird: der
-      // Schlüssel geht über `saveSettings` in den Schlüsselbund und von dort wieder in den Speicher.
-      stub = await startWikiStub();
-      await cdp.evaluate(`
-        const p = app.plugins.plugins[${JSON.stringify(PLUGIN_ID)}];
-        p.settings.baseUrl = ${JSON.stringify(stub.url)};
-        p.settings.apiKey = ${JSON.stringify(stub.apiKey)};
-        await p.saveSettings();
-        return true;
-      `);
-      console.log(`Gegenstelle: Wiki.js-Stub ${stub.url} (kein echtes Wiki — Bilanz „gegen Stub“)`);
-      record(PUNKTE[0], true, `gegen Stub ${stub.url}, Schlüssel vom Treiber gesetzt`);
     }
     // Das Plugin neu laden, statt auf den Zufall zu setzen: Obsidian haelt den zuvor
     // geladenen `main.js` im Speicher, ein frisches `npm run deploy` erreicht den
@@ -454,7 +472,39 @@ async function main(): Promise<void> {
     const neu = await ladePluginNeu(cdp, PLUGIN_ID, { repoMainJs: join(cwd(), "main.js"), beruhigungMs: 1200 });
     console.log(neu.hinweis);
     if (!neu.geladen || !neu.aktuell) throw new Error(`Plugin nach dem Neuladen nicht auf dem Stand der Platte — ${neu.hinweis}`);
-    const wikiUrl = stub?.url ?? plugin.baseUrl ?? "";
+    if (!live) {
+      // Gegenstelle: die echte Instanz aus dem Schlüsselbund, sonst der Stub. Der Zugang bleibt im Speicher (Punkt 18).
+      if (zugangEcht) {
+        zugang = zugangEcht;
+      } else {
+        const schluessel = `smoke-${randomBytes(12).toString("hex")}`;
+        stub = await startWikiStub(schluessel);
+        zugang = { baseUrl: stub.url, apiKey: schluessel };
+        if (probe) {
+          const dienst = `${SCHLUESSELBUND_DIENST}-probe-${randomBytes(4).toString("hex")}`;
+          security(["add-generic-password", "-s", dienst, "-a", stub.url, "-w", schluessel]);
+          probeDienst = dienst; // erst jetzt gibt es etwas zu entfernen
+          zugang = zugangAusSchluesselbund(dienst, security);
+          console.log(`Probe: erfundener Schlüssel im Schlüsselbund-Eintrag ${dienst}`);
+        }
+      }
+      await cdp.evaluate(`
+        const p = app.plugins.plugins[${JSON.stringify(PLUGIN_ID)}];
+        const speichere = p.saveData.bind(p);
+        p.saveData = (d) => speichere({ ...d, apiKey: "", baseUrl: ${JSON.stringify(previousBaseUrl)} });
+        const setze = app.secretStorage.setSecret;
+        p.smokeSperre = setze;
+        app.secretStorage.setSecret = function (id, v) { if (id !== ${JSON.stringify(API_KEY_SECRET_ID)}) return setze.call(this, id, v); };
+        p.settings.baseUrl = ${JSON.stringify(zugang.baseUrl)};
+        p.settings.apiKey = ${JSON.stringify(zugang.apiKey)};
+        return true;
+      `).catch(() => {
+        // Ohne die Renderer-Meldung: sie zitiert den Ausdruck und damit den Schlüssel.
+        throw new Error("Der Zugang ließ sich nicht in die Instanz setzen.");
+      });
+      record(PUNKTE[0], true, stub ? `gegen Stub ${stub.url}, Schlüssel nur im Speicher` : "echte Instanz aus dem Schlüsselbund");
+    }
+    const wikiUrl = zugang?.baseUrl ?? plugin.baseUrl ?? "";
     console.log(`Plugin ${neu.nachher.plugin} (Platte ${neu.platte}) · Wiki ${wikiUrl}${stub ? " (Stub)" : ""} · Sync-Ordner ${plugin.syncRoot} (neu geladen)\n`);
 
     // Der Schlüssel, mit dem der Treiber selbst spricht (nach dem Neuladen aus den Einstellungen).
@@ -1153,6 +1203,24 @@ async function main(): Promise<void> {
       `Zeilen ${seite.soll.length - seite.fehlen.length}/${seite.soll.length}${seite.fehlen.length ? ` (fehlt: ${seite.fehlen.join(", ")})` : ""} · maskierte Felder ${seite.maskiert} · `
         + `data.json locale „${seite.gespeichert}“, zurückgestellt ${seite.zurueck ? "ja" : "nein"} · Meldung: „${seite.meldung.slice(0, 90)}“`,
     );
+    // --- 18. Der Zugang des Laufs liegt nirgends auf der Platte ----------------
+    const punkt18 = "18. Der Zugang des Laufs steht weder in data.json noch im Vault noch im Schlüsselbund der Instanz";
+    if (!zugang) {
+      bilanz.unmeasured(punkt18, "mit --live steht der Zugang von Hand in der Instanz, der Treiber hat keinen gesetzt.");
+    } else {
+      // Ein Speichern, während der Zugang im Speicher steht, darf ihn nicht mitnehmen.
+      const ablage = await cdp.evaluate<{ inData: boolean; imBund: boolean; basis: string }>(`
+        const p = app.plugins.plugins[${JSON.stringify(PLUGIN_ID)}];
+        await p.saveSettings();
+        const key = p.settings.apiKey;
+        const data = await app.vault.adapter.read(app.vault.configDir + "/plugins/${PLUGIN_ID}/data.json");
+        return { inData: data.includes(key), imBund: app.secretStorage.getSecret(${JSON.stringify(API_KEY_SECRET_ID)}) === key, basis: app.vault.adapter.getBasePath() };
+      `);
+      const treffer = dateienMit(ablage.basis, zugang.apiKey);
+      record(punkt18, !ablage.inData && !ablage.imBund && treffer.length === 0,
+        `data.json: ${ablage.inData} · Schlüsselbund der Instanz: ${ablage.imBund} · Dateien im Vault mit dem Schlüssel: ${treffer.length}`);
+    }
+
     const bilder = args.value("bilder");
     if (bilder) cdp = await einstellungsBilder(cdp, port, vault, bilder);
     await schliesseEinstellungen(cdp);
