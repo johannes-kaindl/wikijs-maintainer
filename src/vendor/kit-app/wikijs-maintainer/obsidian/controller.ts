@@ -1,14 +1,20 @@
-// vendored from obsidian-kit@0.149.0, src/apps/wikijs-maintainer/obsidian/controller.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.161.1, src/apps/wikijs-maintainer/obsidian/controller.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Verdrahtung der App: Einstellungen, Befehle, Status-Ansicht und die vier Abläufe (Push, Push all, Pull, Bestand übernehmen).
+import { baseName } from "../../../kit/rel-path";
 import { Notice, type App, type Plugin, type TFile, type WorkspaceLeaf } from "obsidian";
+import { pluginDir } from "../../../kit-obsidian/plugin-dir";
+import { openSidebarView } from "../../../kit-obsidian/sidebar-view";
 import { t } from "../../../kit/i18n";
+import { allowsInsecureHttp } from "../../../kit/insecure-hosts";
 import { API_KEY_SECRET_ID, mergeWikijsSettings, type WikijsSettings } from "../core/settings-types";
 import { effectiveWikiPath } from "../core/paths";
 import { WikijsSettingsTab } from "./settings-tab";
 import { SyncService } from "./sync-service";
 import { splitList } from "../../../kit/split-list";
 import { SnapshotStore } from "./snapshot-store";
-import { WikiClient } from "./client";
+import { safeFileName } from "../../../kit-obsidian/safe-file-name";
+import { WikiClient } from "../../../kit-obsidian/wikijs-client";
+import { WIKI_MESSAGES } from "./wiki-messages";
 import { askConflict } from "./conflict-modal";
 import { askRemoval } from "./removal-modal";
 import { askImport } from "./import-modal";
@@ -20,6 +26,9 @@ import { obsidianSecretStore, secretStorageAvailable } from "../../../kit-obsidi
 import { confirmAction } from "../../../kit-obsidian/confirm";
 import { ensureVaultFolder } from "../../../kit-obsidian/vault-folder";
 import { vaultDirname } from "../../../kit/vault-path";
+import { createExclusive } from "../../../kit-obsidian/path-reservation";
+import { obsidianWritePorts } from "../../../kit-obsidian/write-ports";
+import { swapNote } from "../../../kit/note-edit";
 import type { CliRegistration } from "../../../kit-obsidian/cli-actions";
 import { registerWikijsCli } from "./cli";
 
@@ -29,15 +38,17 @@ export class WikijsController {
   /** Was die Anmeldung am Obsidian-CLI ergeben hat; gesetzt in `start()`. */
   cli!: CliRegistration;
 
+  private settingTab: WikijsSettingsTab | null = null;
+
   constructor(readonly plugin: Plugin) {}
 
   get app(): App {
     return this.plugin.app;
   }
 
-  /** Lädt die Einstellungen und registriert Einstellungs-Tab, Status-Ansicht, Befehle und CLI-Aktionen. Die Sprache muss vorher stehen (`mountWikijsMaintainer`). */
-  async start(): Promise<void> {
-    this.settings = mergeWikijsSettings(await this.plugin.loadData());
+  /** Der eine Prüfweg für das Gespeicherte: Start und externe Änderung. */
+  private async readSettings(raw: unknown): Promise<void> {
+    this.settings = mergeWikijsSettings(raw);
     // Der API-Schluessel gehoert in Obsidians Schluesselbund (seit minAppVersion 1.15.1
     // immer da), nicht in data.json (Klartext, wandert mit jedem Vault-Sync). Ein Altwert aus
     // data.json wird beim ersten Laden hinuebergeschrieben und dort geleert; im Speicher steht
@@ -46,7 +57,19 @@ export class WikijsController {
     this.settings.apiKey = apiKeyLoad.value;
     if (apiKeyLoad.error !== undefined) console.warn(`wikijs-maintainer: API key stays in data.json — ${apiKeyLoad.error}`);
     if (apiKeyLoad.dirty) await this.saveSettings();
-    this.plugin.addSettingTab(new WikijsSettingsTab(this.app, this));
+  }
+
+  /** data.json kam von außen (Sync): derselbe Prüfweg wie beim Start; abhängige Zustände und der Einstellungs-Tab ziehen nach. */
+  async reloadSettings(data: Record<string, unknown>): Promise<void> {
+    await this.readSettings(data);
+    this.settingTab?.update();
+  }
+
+  /** Lädt die Einstellungen und registriert Einstellungs-Tab, Status-Ansicht, Befehle und CLI-Aktionen. Die Sprache muss vorher stehen (`mountWikijsMaintainer`). */
+  async start(): Promise<void> {
+    await this.readSettings(await this.plugin.loadData());
+    this.settingTab = new WikijsSettingsTab(this.app, this);
+    this.plugin.addSettingTab(this.settingTab);
 
     // Dienst wird pro Leaf frisch via buildService() erzeugt (s. Kommentar dort) --
     // die View haelt nur den Fabrikator, keinen fixen Dienst.
@@ -128,16 +151,7 @@ export class WikijsController {
       new Notice(t("notice.noUrl"));
       return;
     }
-    const existing = this.app.workspace.getLeavesOfType(VIEW_TYPE_WIKIJS_STATUS);
-    const [open] = existing;
-    if (open !== undefined) {
-      void this.app.workspace.revealLeaf(open);
-      return;
-    }
-    const leaf = this.app.workspace.getRightLeaf(false);
-    if (leaf === null) return;
-    await leaf.setViewState({ type: VIEW_TYPE_WIKIJS_STATUS, active: true });
-    void this.app.workspace.revealLeaf(leaf);
+    await openSidebarView(this.app.workspace, VIEW_TYPE_WIKIJS_STATUS);
   }
 
   // Der Dienst wird pro Aktion frisch gebaut, nicht im onload einmal — die
@@ -149,6 +163,8 @@ export class WikijsController {
       token: this.settings.apiKey,
       locale: this.settings.locale,
       timeoutMs: this.settings.timeoutSec * 1000,
+      allowInsecureHttp: allowsInsecureHttp(this.settings.baseUrl, this.settings.insecureHttpHosts),
+      messages: WIKI_MESSAGES,
     });
   }
 
@@ -175,9 +191,10 @@ export class WikijsController {
   buildService(): SyncService {
     return new SyncService({
       client: this.buildClient(),
-      store: new SnapshotStore(this.app.vault.adapter, this.plugin.manifest.dir ?? "", this.settings.snapshotFolder),
+      store: new SnapshotStore(this.app.vault.adapter, pluginDir(this.plugin), this.settings.snapshotFolder),
       vault: this.app.vault,
       syncRoot: () => this.settings.syncRoot,
+      safeName: (name) => safeFileName(this.app, name, { caller: this.plugin.manifest.id }).name,
       locale: this.settings.locale,
       requiredFields: splitList(this.settings.requiredFields),
       resolveConflict: (entry, remoteContent) =>
@@ -189,14 +206,20 @@ export class WikijsController {
       askRemoval: (wikiPath) => askRemoval(this.app, wikiPath),
       // Fehlende Ordner samt Eltern über das Kit (`ensureVaultFolder`, mkdir über vault.createFolder: der Vault kennt sie sofort, bevor vault.create schreibt).
       // Ein Ordner, den es in anderer Groß-/Kleinschreibung schon gibt, wird weiterverwendet: geschrieben wird in den gemeldeten Pfad. Upsert, der Pfad ist der Schlüssel der Seite.
-      writeNote: async (vaultPath: string, content: string): Promise<void> => {
+      writeNote: async (vaultPath: string, content: string, expected: string | null): Promise<boolean> => {
         const folder = await ensureVaultFolder(this.app, vaultDirname(vaultPath));
         if (!folder.ok) throw new Error(folder.message);
-        const name = vaultPath.slice(vaultPath.lastIndexOf("/") + 1);
+        const name = baseName(vaultPath);
         const target = folder.path === "" ? name : `${folder.path}/${name}`;
         const existing = this.app.vault.getFileByPath(target);
-        if (existing === null) await this.app.vault.create(target, content);
-        else await this.app.vault.modify(existing, content);
+        if (expected === null) {
+          // Neue Seite: nie über eine Datei schreiben, die der Plan nicht kannte. Reserviert, weil `vault.create` sonst still überschriebe.
+          return existing === null && (await createExclusive(this.app, target, content)) !== null;
+        }
+        if (existing === null) return false;
+        const result = await swapNote(obsidianWritePorts(this.app), target, expected, content);
+        if (result.kind === "error") throw result.error;
+        return result.kind !== "stale";
       },
     });
   }

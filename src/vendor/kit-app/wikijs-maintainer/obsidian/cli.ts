@@ -1,15 +1,15 @@
-// vendored from obsidian-kit@0.149.0, src/apps/wikijs-maintainer/obsidian/cli.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.161.1, src/apps/wikijs-maintainer/obsidian/cli.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /** Die Befehle des Plugins am Obsidian-CLI (Vertrag: code-kit `cli-contract`, Anmeldung: obsidian-kit `cli-actions`). Alle Aktionen lesen nur: Der Plan
  *  kommt aus demselben `SyncService.buildPlan` wie in der Status-Ansicht (hier ohne jeden Schreibzugriff), die Importvorschau aus demselben
  *  `previewImport` wie im Befehl, die Verbindungsprobe aus demselben `probeConnection` wie im Knopf. Geschrieben wird nur in der Oberfläche. Die Texte
- *  sind Englisch und laufen nicht über die Sprachtexte des Plugins; Meldungen des Wikis oder des Netzwerk-Stacks gehen nie hinaus (`cliFailure`). */
+ *  sind Englisch und laufen nicht über die Sprachtexte des Plugins; Meldungen des Wikis oder des Netzwerk-Stacks gehen nie hinaus (`cliSealed`, `wikiFailure`). */
 import type { Plugin } from "obsidian";
 import { registerCliActions, type CliAction, type CliCall, type CliRegistration } from "../../../kit-obsidian/cli-actions";
 import { realClock } from "../../../kit-obsidian/clock";
-import { CliActionError, cliNumberParam, cliStateText, type CliOutcome, type CliParamSpec } from "../../../kit/cli-contract";
+import { CliActionError, cliCount, cliSealed, cliNumberParam, cliStateText, type CliOutcome, type CliParamSpec } from "../../../kit/cli-contract";
 import { withTimeout } from "../../../kit/timeout";
 import type { SyncEntry, SyncState } from "../core/sync-plan";
-import { WikiError } from "./client";
+import { WikiError } from "../../../kit-obsidian/wikijs-client";
 import type { WikijsController } from "./controller";
 import type { BuiltPlan, SyncService } from "./sync-service";
 
@@ -36,7 +36,6 @@ const STATE_TEXT: Record<SyncState, string> = {
 };
 const STATES = Object.keys(STATE_TEXT) as SyncState[];
 
-const count = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
 
 const limitOf = (values: Readonly<Record<string, string>>): number => cliNumberParam(values, "limit", { fallback: DEFAULT_LIMIT, min: 1, whole: true });
 
@@ -45,18 +44,16 @@ function requireConfigured(host: WikijsController): void {
   throw new CliActionError("refused", "the wiki URL or the API key is not set", "Set both in the settings of the plugin.");
 }
 
-/** Ein Fehler in eigenen Worten. Der Text des Wikis, des Netzwerk-Stacks und jedes anderen Fehlers bleibt draußen: er könnte den Schlüssel, eine
- *  Adresse mit Zugangsdaten oder Notiztext wiederholen. Nur der HTTP-Status geht mit. */
-function cliFailure(err: unknown, timeoutSec: number): CliActionError {
-  if (err instanceof CliActionError) return err;
-  const own = "The app shows the full message: press Test in the settings of the plugin.";
-  if (!(err instanceof WikiError)) {
-    return new CliActionError("failed", "the answer of the wiki or a file of the vault could not be processed", own);
-  }
+const OWN_HINT = "The app shows the full message: press Test in the settings of the plugin.";
+
+/** Ein Fehler des Wikis in eigenen Worten. Sein Text bleibt draußen: er könnte den Schlüssel, eine Adresse mit Zugangsdaten oder Notiztext
+ *  wiederholen. Nur der HTTP-Status geht mit. Jeden anderen fremden Fehler ersetzt `cliSealed` als Ganzes. */
+function wikiFailure(err: unknown, timeoutSec: number): CliActionError | undefined {
+  if (!(err instanceof WikiError)) return undefined;
   if (err.kind === "auth") return new CliActionError("failed", "the wiki rejected the API key", "Check the key and its permissions in the wiki.");
   if (err.kind === "timeout") return new CliActionError("failed", `no answer from the wiki within ${timeoutSec} s`, "Check that the wiki is running; the request timeout is in the settings.");
   if (err.kind === "invalid") return new CliActionError("failed", "the stored API key holds characters that cannot be sent", "Paste the key again in the settings of the plugin.");
-  if (err.kind === "graphql") return new CliActionError("failed", "the wiki answered with a GraphQL error", own);
+  if (err.kind === "graphql") return new CliActionError("failed", "the wiki answered with a GraphQL error", OWN_HINT);
   const status = /^HTTP \d{3}$/.exec(err.message)?.[0];
   return new CliActionError("failed", `the wiki could not be reached or did not answer as GraphQL${status === undefined ? "" : ` (${status})`}`, "Check the wiki URL in the settings and that the wiki is running.");
 }
@@ -65,13 +62,11 @@ function cliFailure(err: unknown, timeoutSec: number): CliActionError {
 async function askWiki<T>(host: WikijsController, work: () => Promise<T>): Promise<T> {
   requireConfigured(host);
   const timeoutSec = host.settings.timeoutSec;
-  try {
+  return cliSealed(async () => {
     const raced = await withTimeout(work(), CLI_DEADLINE_MS, realClock);
     if (raced.timedOut) throw new CliActionError("failed", `no result within ${CLI_DEADLINE_MS / 1000} s`, "Open the sync status view in the app.");
     return raced.value;
-  } catch (err) {
-    throw cliFailure(err, timeoutSec);
-  }
+  }, "the answer of the wiki or a file of the vault could not be processed", OWN_HINT, { onForeign: (err) => wikiFailure(err, timeoutSec) });
 }
 
 /** Der Plan der Status-Ansicht, ohne jeden Schreibzugriff, samt dem Dienst, der ihn gebaut hat. */
@@ -131,10 +126,10 @@ async function planAction(host: WikijsController, call: CliCall): Promise<CliOut
   const collisions = plan.collisions.slice(0, limit).map((c) => ({ wiki_path: c.wikiPath, vault_paths: c.vaultPaths }));
   const ambiguous = plan.ambiguousNames.slice(0, limit).map((a) => ({ name: a.name, vault_paths: a.vaultPaths }));
   const parts = STATES.filter((s) => s !== "unchanged" && counts[s] > 0).map((s) => `${counts[s]} ${s}`).join(", ");
-  const collided = plan.collisions.length === 0 ? "" : ` ${count(plan.collisions.length, "wiki path is", "wiki paths are")} claimed by several notes and cannot be pushed.`;
+  const collided = plan.collisions.length === 0 ? "" : ` ${cliCount(plan.collisions.length, "wiki path is", "wiki paths are")} claimed by several notes and cannot be pushed.`;
   const summary = open === 0
-    ? `Nothing to do for ${scopeText(host)}: ${count(total, "page")} in step.${collided}`
-    : `${count(open, "page needs", "pages need")} action for ${scopeText(host)} (${parts}); ${counts.unchanged} in step.${collided}`;
+    ? `Nothing to do for ${scopeText(host)}: ${cliCount(total, "page")} in step.${collided}`
+    : `${cliCount(open, "page needs", "pages need")} action for ${scopeText(host)} (${parts}); ${counts.unchanged} in step.${collided}`;
   return {
     summary,
     effect: "none",
@@ -164,7 +159,7 @@ async function importPreview(host: WikijsController, call: CliCall): Promise<Cli
   const nothing = preview.create.length === 0 && preview.overwrite.length === 0;
   const summary = nothing
     ? `Nothing to import for ${scopeText(host)}.`
-    : `An import for ${scopeText(host)} would create ${count(preview.create.length, "note")}; ${count(preview.overwrite.length, "existing note lies", "existing notes lie")} on a wiki page and would be replaced only with "Wiki wins". Run the import in the app.`;
+    : `An import for ${scopeText(host)} would create ${cliCount(preview.create.length, "note")}; ${cliCount(preview.overwrite.length, "existing note lies", "existing notes lie")} on a wiki page and would be replaced only with "Wiki wins". Run the import in the app.`;
   return {
     summary,
     effect: "none",
@@ -183,7 +178,7 @@ async function importPreview(host: WikijsController, call: CliCall): Promise<Cli
 
 async function testConnection(host: WikijsController): Promise<CliOutcome> {
   const pages = await askWiki(host, () => host.probeConnection());
-  return { summary: `Connected: ${count(pages, "page")} in wiki locale "${host.settings.locale}".`, effect: "none", data: { locale: host.settings.locale, pages } };
+  return { summary: `Connected: ${cliCount(pages, "page")} in wiki locale "${host.settings.locale}".`, effect: "none", data: { locale: host.settings.locale, pages } };
 }
 
 const ASKS = "Asks the wiki for its page list and sends the stored API key to the configured wiki; writes nothing, neither in the vault nor in the wiki. Waits up to 240 s.";

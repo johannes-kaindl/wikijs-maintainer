@@ -1,7 +1,9 @@
-// vendored from obsidian-kit@0.149.0, src/apps/wikijs-maintainer/core/links.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.161.1, src/apps/wikijs-maintainer/core/links.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // [[Wikilink]]-Umschreibung. Der Wiki-Leser hat den Vault nicht — ein Link auf eine
 // nicht veroeffentlichte Notiz muss deshalb verschwinden statt ins Leere zu zeigen;
 // er wird auf seinen Anzeigetext reduziert und im Sync-Report gezaehlt (Spec § 3).
+
+import { listAllFences } from "../../../kit/fences";
 
 /** Ziel eines Wikilinks → Wiki-Pfad ohne fuehrenden Slash, oder `null` wenn die
  *  Notiz nicht gesynct wird. */
@@ -12,8 +14,6 @@ export interface LinkRewrite {
   unresolved: string[];
   skippedEmbeds: string[];
 }
-
-const FENCE_RE = /^(?:```|~~~)/;
 
 /** `#Ueberschrift` → `#ueberschrift`: Wiki.js baut Anker aus der kleingeschriebenen
  *  Ueberschrift mit Bindestrichen. */
@@ -48,16 +48,16 @@ function rewriteLine(line: string, resolve: LinkResolver, out: LinkRewrite): str
 }
 
 /** Zeilenweise, weil Codebloecke ausgespart bleiben muessen: ein `[[…]]` in einem
- *  Beispiel-Block ist Inhalt, kein Link. */
+ *  Beispiel-Block ist Inhalt, kein Link. Wo ein Block steht, sagt der Kit-Leser (auch in
+ *  Zitaten, Callouts und unter Listenpunkten). */
 export function rewriteLinks(body: string, resolve: LinkResolver): LinkRewrite {
   const out: LinkRewrite = { text: "", unresolved: [], skippedEmbeds: [] };
-  let inFence = false;
-  const lines = body.split("\n").map((line) => {
-    if (FENCE_RE.test(line.trimStart())) {
-      inFence = !inFence;
-      return line;
-    }
-    return inFence ? line : rewriteLine(line, resolve, out);
+  const fences = listAllFences(body);
+  let next = 0;
+  const lines = body.split("\n").map((line, index) => {
+    while (next < fences.length && (fences[next]?.closeLine ?? 0) < index) next++;
+    const fence = fences[next];
+    return fence !== undefined && fence.openLine <= index ? line : rewriteLine(line, resolve, out);
   });
   out.text = lines.join("\n");
   return out;

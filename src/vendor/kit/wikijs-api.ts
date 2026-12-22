@@ -1,6 +1,19 @@
-// vendored from obsidian-kit@0.149.0, src/apps/wikijs-maintainer/core/queries.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
-// GraphQL-Dokumente fuer Wiki.js 2.x. Gegen die laufende Instanz gemessen —
-// Befund in docs/LAB.md; die Doku-Fassung ist NICHT die Quelle der Wahrheit.
+// vendored from obsidian-kit@0.161.1, src/pure/wikijs-api.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+/**
+ * wikijs-api — GraphQL-Dokumente und Seitentypen für Wiki.js 2.x (Client: `obsidian/wikijs-client`). Aus der App `wikijs-maintainer`.
+ * Gegen eine laufende Instanz gemessen; die Doku-Fassung der API ist nicht die Quelle der Wahrheit.
+ */
+
+/** Eintrag der Seitenliste. */
+export interface WikiRemotePage {
+  id: number;
+  path: string;
+  title: string;
+  updatedAt: string;
+  /** Sprache der Wiki-Seite. Pfad allein identifiziert in Wiki.js keine Seite. */
+  locale?: string;
+}
+
 export const LIST_PAGES = `query { pages { list(orderBy: PATH) { id path title locale updatedAt } } }`;
 
 export const SINGLE_PAGE = `query($id: Int!) {
@@ -8,13 +21,13 @@ export const SINGLE_PAGE = `query($id: Int!) {
 }`;
 
 /** Drift-Guard: bewusst nur ein Feld — der Query laeuft vor JEDEM Push.
- *  `updatedAt` ist GraphQL-`Date`, nicht `String` (docs/LAB.md); ueber JSON kommt
+ *  `updatedAt` ist GraphQL-`Date`, nicht `String` (gemessen); ueber JSON kommt
  *  es als String an, und der Drift-Guard vergleicht diese Zeichenkette auf
  *  Gleichheit — kein Zeitvergleich, keine Parsing-Annahme. */
 export const PAGE_UPDATED_AT = `query($id: Int!) { pages { single(id: $id) { updatedAt } } }`;
 
 // tags ist bei create serverseitig NON_NULL ([String]!), bei update nullable ([String])
-// (docs/LAB.md). $tags: [String]! ist an beiden Stellen zulaessig — ein Non-Null-Wert
+// (gemessen). $tags: [String]! ist an beiden Stellen zulaessig — ein Non-Null-Wert
 // darf an eine nullable Position uebergeben werden — und der Client uebergibt ohnehin
 // immer ein Array (leer statt null).
 // `isPublished` ist eine Variable, keine Konstante: eine fest verdrahtete Sichtbarkeit nahm jede
@@ -46,7 +59,7 @@ export const UPDATE_PAGE = `mutation($id: Int!, $content: String!, $description:
  *  Inhalt und antwortet `PageEmptyContent` (6004), und ueber ein fehlendes `tags`
  *  stolpert er intern mit `Cannot read properties of undefined (reading 'map')` —
  *  letzteres ERST, NACHDEM er die Seite bereits geaendert hat. Gemessen
- *  2026-08-12 gegen die Instanz; die Introspektion in docs/LAB.md zeigt das nicht,
+ *  2026-08-12 gegen die Instanz; die Introspektion zeigt das nicht,
  *  weil sie nur die Signatur kennt, nicht das Verhalten. */
 export const UNPUBLISH_PAGE = `mutation($id: Int!, $content: String!, $tags: [String]!) {
   pages {
@@ -61,7 +74,7 @@ export const DELETE_PAGE = `mutation($id: Int!) {
 }`;
 
 /** Verschiebt eine Seite serverseitig, Id und Historie bleiben (statt Loeschen + Anlegen). Das
- *  Schema fuehrt `move` (docs/LAB.md); das Verhalten an der echten Instanz ist NICHT gemessen. */
+ *  Schema fuehrt `move` (gemessen); das Verhalten an der echten Instanz ist NICHT gemessen. */
 export const MOVE_PAGE = `mutation($id: Int!, $destinationPath: String!, $destinationLocale: String!) {
   pages {
     move(id: $id, destinationPath: $destinationPath, destinationLocale: $destinationLocale) {

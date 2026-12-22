@@ -1,9 +1,9 @@
-// vendored from obsidian-kit@0.149.0, src/apps/wikijs-maintainer/obsidian/sync-service.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.161.1, src/apps/wikijs-maintainer/obsidian/sync-service.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Orchestrierung: Plan bauen, Drift pruefen, ausfuehren, Snapshot fortschreiben.
 // Die Entscheidung, WAS zu tun ist, liegt in core/sync-plan.ts — hier liegt nur,
 // WIE es ausgefuehrt wird.
 import type { Vault } from "obsidian";
-import type { WikiClient, PageInput } from "./client";
+import type { WikiClient, PageInput } from "../../../kit-obsidian/wikijs-client";
 import type { SnapshotStore } from "./snapshot-store";
 import { collectLocalPages, type AmbiguousName } from "./vault-source";
 import { planSync, type SyncEntry } from "../core/sync-plan";
@@ -14,6 +14,8 @@ import type { ConflictChoice } from "./conflict-modal";
 import type { RemovalChoice } from "./removal-modal";
 import { parseFrontmatter, serializeFrontmatter, type FmValue } from "../../../kit/frontmatter";
 import { errorMessage } from "../../../kit/error-message";
+import { t } from "../../../kit/i18n";
+import { applyPolicy, DEFAULT_FILENAME_POLICY } from "../../../kit/filename-policy";
 
 /** Frontmatter-Block samt der Leerzeilen davor, die der Push vom Body abschneidet
  *  (`extractPageMeta`), unveraendert aus der lokalen Datei; leer ohne Frontmatter. */
@@ -61,7 +63,8 @@ export type PushOutcome =
   | { kind: "blocked"; reason: "drift" | "occupied" | "collision" | "no-local" | "remote-deleted" | "incomplete" }
   | { kind: "blocked"; reason: "missing-fields"; fields: string[] };
 
-export type PullOutcome = { kind: "written"; vaultPath: string } | { kind: "skipped" };
+/** Nichts geschrieben: `changed`, wenn die Notiz nicht mehr so dasteht wie im Plan; `occupied`, wenn am Zielpfad einer neuen Seite schon eine Notiz liegt. */
+export type PullOutcome = { kind: "written" | "changed" | "occupied"; vaultPath: string } | { kind: "skipped" };
 
 export type ForgetOutcome = { kind: "forgotten" } | { kind: "blocked"; reason: "not-stale" };
 
@@ -74,6 +77,9 @@ export interface SyncDeps {
   store: SnapshotStore;
   vault: Vault;
   syncRoot: () => string;
+  /** Die Dateinamen-Richtlinie fuer neu geholte Seiten (Kit `safeFileName`: `filename-sanitizer`, sonst die Kit-Regeln). Fehlt
+   *  sie, gelten die Kit-Regeln. */
+  safeName?: (fileName: string) => string;
   /** Eingestellte Wiki-Sprache; der Plan schluesselt auf Sprache und Pfad (s. `planSync`). */
   locale?: string;
   /** Frontmatter-Felder, die eine Seite vor dem Push tragen muss (Einstellung `requiredFields`). */
@@ -84,7 +90,7 @@ export interface SyncDeps {
   /** Fehlt dieser Adapter, liefert `pullOne` fuer JEDEN Zustand `{ kind: "skipped" }" —
    *  ohne Schreibzugriff auf den Vault gibt es nichts zu tun. Optional aus demselben
    *  Grund wie `resolveConflict`: bestehende Tests bauen den Dienst ohne Vault-Schreibrechte. */
-  writeNote?: (vaultPath: string, content: string) => Promise<void>;
+  writeNote?: (vaultPath: string, content: string, expected: string | null) => Promise<boolean>;
   /** Fehlt dieser Auflöser, laesst `pushAll` `removed-locally`-Eintraege unangetastet
    *  (kein Depublizieren, kein Loeschen ohne gestellte Rueckfrage) — derselbe Grund
    *  wie bei `resolveConflict`/`writeNote`: bestehende Tests bauen den Dienst ohne
@@ -288,6 +294,12 @@ export class SyncService {
     }
   }
 
+  /** Vault-Pfad einer neu geholten Seite. */
+  private vaultPathFor(wikiPath: string, title: string): string {
+    const safeName = this.deps.safeName ?? ((name: string): string => applyPolicy(name, DEFAULT_FILENAME_POLICY, "file").name);
+    return wikiPathToVaultPath(wikiPath, this.deps.syncRoot(), title, safeName);
+  }
+
   /** Ein Pull. Nur `remote-changed` und `new-remote` kennen einen Pull — beide sind
    *  Zustaende, in denen sich das Wiki gegenueber dem letzten Snapshot bewegt hat und
    *  die lokale Seite dem folgen soll (bei `new-remote` gibt es noch keine lokale
@@ -304,16 +316,20 @@ export class SyncService {
     if (pageId === undefined || this.deps.writeNote === undefined) return { kind: "skipped" };
 
     const page = await this.deps.client.fetchPage(pageId);
-    const vaultPath = entry.local?.vaultPath ?? wikiPathToVaultPath(entry.wikiPath, this.deps.syncRoot(), page.title);
+    const vaultPath = entry.local?.vaultPath ?? this.vaultPathFor(entry.wikiPath, page.title);
     // Das Wiki kennt das lokale Frontmatter nicht (der Push schickt nur den Body): wuerde die
     // Datei mit `page.content` ueberschrieben, gingen `seitentyp`, `aliases`, `tags` usw. verloren.
     // Der lokale Block bleibt deshalb unveraendert stehen, nur der Body folgt dem Wiki. `raw` ist
     // die zusammengesetzte Datei (sonst gaelte sie beim naechsten Plan als lokal geaendert),
     // `pushed` der Wiki-Inhalt.
     // Eine neue Datei bekommt den Pfad-Anker, wenn der Dateiname den Wiki-Pfad nicht zurueckrechnet; eine bestehende traegt ihren.
-    const anchor = entry.local === undefined && anchorNeeded(entry.wikiPath, vaultPath, this.deps.syncRoot()) ? wikiFrontmatter({ title: "", description: "", tags: [] }, entry.wikiPath) : "";
+    // Traegt der Dateiname den Titel nicht (Richtlinie ersetzt Zeichen), muss er ins Frontmatter, sonst benennt der naechste Push die Wiki-Seite um.
+    const lostTitle = vaultPath.slice(vaultPath.lastIndexOf("/") + 1).replace(/\.md$/, "") === page.title.trim() ? "" : page.title;
+    const anchored = entry.local === undefined && anchorNeeded(entry.wikiPath, vaultPath, this.deps.syncRoot()) ? entry.wikiPath : undefined;
+    const anchor = entry.local === undefined ? wikiFrontmatter({ title: lostTitle, description: "", tags: [] }, anchored) : "";
     const written = (entry.local === undefined ? anchor : localFrontmatterPrefix(entry.local.raw)) + page.content;
-    await this.deps.writeNote(vaultPath, written);
+    // `expected` ist der Stand des Plans (`null`: die Notiz gab es nicht): zwischen Plan und Schreiben liegt der Abruf der Seite.
+    if (!(await this.deps.writeNote(vaultPath, written, entry.local?.raw ?? null))) return { kind: entry.local === undefined ? "occupied" : "changed", vaultPath };
     await this.deps.store.save({
       version: 1, wikiPath: entry.wikiPath, pageId,
       raw: written, pushed: page.content, remoteUpdatedAt: page.updatedAt,
@@ -351,11 +367,11 @@ export class SyncService {
       if (entry.state === "occupied" && (existing === undefined || mode === "skip-existing")) { report.skipped++; continue; }
       try {
         const page = await this.deps.client.fetchPage(entry.pageId);
-        const vaultPath = existing?.vaultPath ?? wikiPathToVaultPath(entry.wikiPath, this.deps.syncRoot(), page.title);
+        const vaultPath = existing?.vaultPath ?? this.vaultPathFor(entry.wikiPath, page.title);
         const prefix = existing === undefined ? "" : localFrontmatterPrefix(existing.raw);
         const anchor = existing === undefined && anchorNeeded(entry.wikiPath, vaultPath, this.deps.syncRoot()) ? entry.wikiPath : undefined;
         const written = (prefix !== "" ? prefix : wikiFrontmatter(page, anchor)) + page.content;
-        await write(vaultPath, written);
+        if (!(await write(vaultPath, written, existing?.raw ?? null))) throw new Error(existing === undefined ? t("notice.pullOccupied", entry.wikiPath, vaultPath) : t("notice.pullChanged", entry.wikiPath));
         await this.deps.store.save({
           version: 1, wikiPath: entry.wikiPath, pageId: entry.pageId,
           raw: written, pushed: page.content, remoteUpdatedAt: page.updatedAt,

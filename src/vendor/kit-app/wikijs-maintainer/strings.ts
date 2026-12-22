@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.149.0, src/apps/wikijs-maintainer/strings.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.161.1, src/apps/wikijs-maintainer/strings.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // UI-Strings. EN ist kanonisch (PROF-OBS-07), DE gleichwertig gepflegt. Der Test in
 // tests/settings.test.ts erzwingt Schluesselgleichheit — eine Sprache nachzuziehen
 // vergisst man sonst genau einmal pro Feature.
@@ -33,6 +33,8 @@ export const WIKIJS_MAINTAINER_STRINGS = {
     "notice.pushed": "Updated: {0}",
     "notice.pulled": "Pulled: {0}",
     "notice.pullSkipped": "Nothing to pull for {0}.",
+    "notice.pullChanged": "{0}: the note changed since the plan was built, nothing was written.",
+    "notice.pullOccupied": "{0}: another note already lies at {1}, nothing was written.",
     "notice.created": "Created: {0}",
     "notice.unchanged": "Unchanged: {0}",
     "notice.drift": "Blocked: {0} changed on the wiki since the last plan — no push.",
@@ -98,6 +100,8 @@ export const WIKIJS_MAINTAINER_STRINGS = {
     "settings.area.sync.desc": "Wiki language and required fields",
     "settings.timeout.desc": "How long to wait for the wiki, in seconds.",
     "settings.url.placeholder": "https://wiki.example.org",
+    "settings.insecureHttp": "Allow unencrypted for {0}",
+    "settings.insecureHttp.desc": "This address starts with http, so the API key would travel unencrypted. Turn this on only for a server in your own network. Applies to this address only.",
     "settings.locale.placeholder": "de",
     "settings.snapshots.placeholder": ".wikijs-snapshots",
     "settings.requiredFields.placeholder": "seitentyp, pruefzyklus",
@@ -150,6 +154,8 @@ export const WIKIJS_MAINTAINER_STRINGS = {
     "notice.pushed": "Aktualisiert: {0}",
     "notice.pulled": "Gepullt: {0}",
     "notice.pullSkipped": "Nichts zu pullen für {0}.",
+    "notice.pullChanged": "{0}: die Notiz hat sich seit dem Plan geändert, nichts geschrieben.",
+    "notice.pullOccupied": "{0}: unter {1} liegt schon eine andere Notiz, nichts geschrieben.",
     "notice.created": "Angelegt: {0}",
     "notice.unchanged": "Unverändert: {0}",
     "notice.drift": "Blockiert: {0} hat sich seit der letzten Planung im Wiki geändert — kein Push.",
@@ -215,6 +221,8 @@ export const WIKIJS_MAINTAINER_STRINGS = {
     "settings.area.sync.desc": "Wiki-Sprache und Pflichtfelder",
     "settings.timeout.desc": "Wie lange auf das Wiki gewartet wird, in Sekunden.",
     "settings.url.placeholder": "https://wiki.example.org",
+    "settings.insecureHttp": "Unverschlüsselt erlauben für {0}",
+    "settings.insecureHttp.desc": "Diese Adresse beginnt mit http, der API-Schlüssel ginge also unverschlüsselt los. Schalte das nur für einen Server im eigenen Netz ein. Gilt nur für diese Adresse.",
     "settings.locale.placeholder": "de",
     "settings.snapshots.placeholder": ".wikijs-snapshots",
     "settings.requiredFields.placeholder": "seitentyp, pruefzyklus",

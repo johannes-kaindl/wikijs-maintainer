@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.149.0, src/testing/obsidian-mock.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.161.1, src/testing/obsidian-mock.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Self-contained Obsidian test double for obsidian-kit.
 // - Zero external imports (NOT from "obsidian", NOT from "vitest").
 // - Consumed via vitest `resolve.alias` as a drop-in for `import ... from "obsidian"`,
@@ -119,6 +119,9 @@ export function makeFakeEl(tagName = "DIV"): any {
     _listeners: listeners,
 
     empty() { children.length = 0; ownText = ""; },
+    /** Wie `Element.attachShadow` (0.160.0): ein eigener Knoten, dessen Text nicht in `textContent` des Elements zählt. */
+    shadowRoot: null as any,
+    attachShadow() { el.shadowRoot = makeFakeEl("#SHADOW-ROOT"); return el.shadowRoot; },
     detach() {},
     /** Hängt sich beim Elternknoten aus, wie im echten DOM. Nötig für Kit-Module, die
      *  Zusatz-DOM in-place wieder wegnehmen (Drittanbieter-Icon der Endpunkt-Liste). */
@@ -360,8 +363,7 @@ export class ButtonComponent {
   setCta(): this { this.ctaSet = true; return this; }
   /** @deprecated ab Obsidian 1.13 — Pendant zur echten API, damit Konsumenten den Feature-Check testen können. */
   setWarning(): this { this.warningSet = true; return this; }
-  /** Erst ab Obsidian 1.13 vorhanden. Tests des <1.13-Fallbacks löschen die Methode am
-   *  Prototyp (`delete ButtonComponent.prototype.setDestructive`) — s. tests/confirm.test.ts. */
+  /** Seit Obsidian 1.13. */
   setDestructive(): this { this.destructiveSet = true; return this; }
   setTooltip(t: string): this { this.tooltip = String(t ?? ""); return this; }
   /** Aufgezeichnet (0.110.0): die Systemprompt-Zeile sperrt „Mitgelieferten Prompt bearbeiten“ bei eigenem Text. */
@@ -880,12 +882,19 @@ export class Menu {
 // ---------------------------------------------------------------------------
 // Free functions & consts.
 // ---------------------------------------------------------------------------
+/** Wie Obsidian: Titel einer Fuzzy-Zeile mit hervorgehobenen Treffern. Der Stub setzt nur den Text. */
+export function renderResults(el: any, text: string, _result: unknown, _offset?: number): void {
+  el.setText(text);
+}
+
 export function setIcon(el: any, iconId: string): void {
   if (!el) return;
   if (el.dataset) el.dataset.icon = iconId;
   el.setAttribute?.("data-icon", iconId);
 }
+/** Das echte Obsidian schreibt `aria-label` (gemessen an 1.15.1); `data-tooltip` ist eine Zutat des Mocks, die bestehende Tests lesen. */
 export function setTooltip(el: any, tooltip: string): void {
+  el.setAttribute?.("aria-label", tooltip);
   el.setAttribute?.("data-tooltip", tooltip);
 }
 let mockLanguage = "en";
@@ -989,14 +998,16 @@ export function normalizePath(path: string): string {
     .replace(/^\/+/, "")   // seit 0.61.1 wie Obsidian: „/a“ → „a“ (vorher blieb der führende Schrägstrich)
     .replace(/^\.\//, "")
     .replace(/\/$/, "")
-    .trim();
+    .trim()
+    .normalize("NFC"); // wie Obsidian
   return out === "" ? "/" : out;
 }
 export function setCssStyles(el: any, styles: Record<string, any>): void {
   if (el?.style) Object.assign(el.style, styles);
 }
-export function debounce<T extends (...args: any[]) => any>(fnToDebounce: T, _timeout?: number, _resetTimer?: boolean): T {
-  return fnToDebounce;
+export function debounce<T extends (...args: any[]) => any>(fnToDebounce: T, _timeout?: number, _resetTimer?: boolean): T & { run(): void; cancel(): void } {
+  // Ohne Wartezeit: ruft sofort; `run` und `cancel` haben nichts Wartendes, wie ein echter `Debouncer` ohne offenen Zeitgeber.
+  return Object.assign(((...args: Parameters<T>) => fnToDebounce(...args)) as unknown as T, { run() {}, cancel() {} });
 }
 
 export const Platform = {
@@ -1046,7 +1057,13 @@ export async function runCli(plugin: any, command: string, params: Record<string
     const usage = flags.map(([name, f]) => (f.required === true ? shown(name, f.value) : `[${shown(name, f.value)}]`)).join(" ");
     return `Error: Missing required parameter: ${shown(missing[0], missing[1].value)}\nUsage: ${command}${usage === "" ? "" : ` ${usage}`}`;
   }
-  return await entry.handler({ ...params });
+  const passed = { ...params };
+  // Kurzform von `format=` (gemessen an 1.16.0): mit dem Schalter `format=json|text` und ohne `format=` nimmt das CLI `json` (zuerst) oder `text` selbst; der Wert geht verloren.
+  if (entry.flags?.["format"]?.value === "json|text" && passed["format"] === undefined) {
+    const short = ["json", "text"].find((name) => passed[name] !== undefined);
+    if (short !== undefined) { delete passed[short]; passed["format"] = short; }
+  }
+  return await entry.handler(passed);
 }
 
 export function makeFakeApp(): any {
@@ -1099,6 +1116,8 @@ export function makeFakeApp(): any {
       getFolderByPath: fn((path: string) => { const f = vault.getAbstractFileByPath(path); return f instanceof TFolder ? f : null; }),
     }),
     workspace: Object.assign(workspace, {
+      /** Liest die angemeldeten Editor-Erweiterungen neu; die Mock-App hat keinen Editor. */
+      updateOptions: fn(),
       getActiveFile: fn().mockReturnValue(null),
       getActiveViewOfType: fn().mockReturnValue(null),
       getLeavesOfType: fn().mockReturnValue([]),

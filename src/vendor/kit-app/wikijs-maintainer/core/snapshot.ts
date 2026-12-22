@@ -1,8 +1,14 @@
-// vendored from obsidian-kit@0.149.0, src/apps/wikijs-maintainer/core/snapshot.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.161.1, src/apps/wikijs-maintainer/core/snapshot.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Snapshot einer gesyncten Seite. Drei Teile, weil die Transformation einweg ist:
 // `raw` beantwortet "lokal geaendert?" (gegen den heutigen Dateiinhalt), `pushed`
 // beantwortet "was steht drueben, wenn niemand am Wiki war", und `remoteUpdatedAt`
 // beantwortet "remote geaendert?" (Spec § 3).
+// Das Satzformat (JSON, zwei Leerzeichen, Zeilenende) liefert code-kit `jsonRecordCodec`: ein kaputter
+// Snapshot ergibt `null` und wird behandelt wie "kein Snapshot" — die Seite gilt dann als neu, was
+// schlimmstenfalls einen Konflikt-Dialog erzeugt. Ein Wurf wuerde den ganzen Sync-Lauf abbrechen; das ist
+// der Grund fuer eine Datei je Seite (Spec § 2).
+import { jsonRecordCodec } from "../../../kit/snapshot-store";
+
 export interface Snapshot {
   version: 1;
   wikiPath: string;
@@ -12,23 +18,10 @@ export interface Snapshot {
   remoteUpdatedAt: string;
 }
 
-export function serializeSnapshot(snapshot: Snapshot): string {
-  return `${JSON.stringify(snapshot, null, 2)}\n`;
-}
+export const snapshotCodec = jsonRecordCodec<Snapshot>(1, {
+  wikiPath: "string", pageId: "number", raw: "string", pushed: "string", remoteUpdatedAt: "string",
+});
 
-/** Tolerant gegen Muell: ein kaputter Snapshot ergibt `null` und wird behandelt wie
- *  "kein Snapshot" — die Seite gilt dann als neu, was schlimmstenfalls einen
- *  Konflikt-Dialog erzeugt. Ein Wurf wuerde stattdessen den ganzen Sync-Lauf
- *  abbrechen; das ist der Grund fuer eine Datei je Seite (Spec § 2). */
-export function parseSnapshot(text: string): Snapshot | null {
-  try {
-    const raw = JSON.parse(text) as Partial<Snapshot>;
-    if (raw.version !== 1) return null;
-    if (typeof raw.wikiPath !== "string" || typeof raw.pageId !== "number") return null;
-    if (typeof raw.raw !== "string" || typeof raw.pushed !== "string") return null;
-    if (typeof raw.remoteUpdatedAt !== "string") return null;
-    return raw as Snapshot;
-  } catch {
-    return null;
-  }
-}
+export const serializeSnapshot = (snapshot: Snapshot): string => snapshotCodec.serialize(snapshot);
+
+export const parseSnapshot = (text: string): Snapshot | null => snapshotCodec.parse(text);

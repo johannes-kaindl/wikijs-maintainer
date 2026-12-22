@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.149.0, src/apps/wikijs-maintainer/obsidian/settings-tab.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.161.1, src/apps/wikijs-maintainer/obsidian/settings-tab.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Die Einstellungsseite ist deklarativ (`getSettingDefinitions()`, Floor 1.15.1): der Host zeichnet
 // daraus und fuehrt die Zeilen in seiner Settings-Suche. Ein eigenes `display()` gibt es nicht.
 // Die Seite baut die Kit-Uebersicht aus den Bereichen von `areas()` (Einstellungs-Angleichung Runde 2): unter 20 Zeilen
@@ -6,6 +6,7 @@
 
 import { PluginSettingTab, type App, type SettingDefinitionItem } from "obsidian";
 import { getLang, t } from "../../../kit/i18n";
+import { insecureHostOf, withInsecureHost } from "../../../kit/insecure-hosts";
 import { createConnectionTest } from "../../../kit-obsidian/connection-test-setting";
 import { obsidianSecretStore, secretStorageAvailable } from "../../../kit-obsidian/secrets";
 import { secretSettingDefinition } from "../../../kit-obsidian/secret-setting";
@@ -22,7 +23,7 @@ import type { WikijsController } from "./controller";
 import { describeError } from "./describe-outcome";
 
 /** Schluessel, deren Aenderung ein frueheres Testergebnis veraltet (Adresse, Zugang, Sprache der Probe). */
-const CONNECTION_KEYS: ReadonlySet<string> = new Set(["baseUrl", "apiKey", "locale"]);
+const CONNECTION_KEYS: ReadonlySet<string> = new Set(["baseUrl", "apiKey", "locale", "insecureHttpHosts"]);
 
 export class WikijsSettingsTab extends PluginSettingTab {
   /** „Verbindung testen“: einmal je Tab, damit Ergebnis und laufender Test ein `update()` ueberleben (Kit `createConnectionTest`). */
@@ -95,6 +96,8 @@ export class WikijsSettingsTab extends PluginSettingTab {
             desc: t("settings.url.desc"),
             control: { type: "text", key: "baseUrl", placeholder: t("settings.url.placeholder") },
           },
+          // Nur bei http an einen fremden Rechner da (weggelassen statt per `visible` versteckt, vault-crews): ohne Freigabe geht der Schlüssel nicht hinaus.
+          ...this.insecureItems(),
           // K3: Geheimnis-Zeile aus dem Kit. Der Schluesselbund ist die Ablage (Floor 1.15.1: immer da); `data.json` bekommt den Wert nie (`saveSettings` des Controllers).
           secretSettingDefinition({
             name: t("settings.key"),
@@ -122,11 +125,29 @@ export class WikijsSettingsTab extends PluginSettingTab {
     ];
   }
 
+  private insecureItems(): SettingDefinitionItem<keyof WikijsSettings>[] {
+    const host = insecureHostOf(this.ctl.settings.baseUrl);
+    if (host === null) return [];
+    return [{ name: t("settings.insecureHttp", host), desc: t("settings.insecureHttp.desc"), control: { type: "toggle", key: "insecureHttpHosts" } }];
+  }
+
   getControlValue(key: string): unknown {
+    if (key === "insecureHttpHosts") {
+      const host = insecureHostOf(this.ctl.settings.baseUrl);
+      return host !== null && this.ctl.settings.insecureHttpHosts.includes(host);
+    }
     return this.ctl.settings[key as keyof WikijsSettings];
   }
 
   async setControlValue(key: string, value: unknown): Promise<void> {
+    if (key === "insecureHttpHosts") {
+      const host = insecureHostOf(this.ctl.settings.baseUrl);
+      if (host === null) return;
+      this.ctl.settings.insecureHttpHosts = withInsecureHost(this.ctl.settings.insecureHttpHosts, host, value === true);
+      this.connection.reset();
+      await this.ctl.saveSettings();
+      return;
+    }
     (this.ctl.settings as unknown as Record<string, unknown>)[key] = value;
     if (CONNECTION_KEYS.has(key)) this.connection.reset();
     await this.ctl.saveSettings();

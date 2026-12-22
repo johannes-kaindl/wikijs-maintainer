@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.149.0, src/apps/wikijs-maintainer/styles.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.161.1, src/apps/wikijs-maintainer/styles.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /** Styles der App Wiki.js Maintainer; das Plugin trägt sie als `styles.css` (Kopie dieser Konstante, Store-Artefakt), danach die Konstanten der Kit-Bausteine der Einstellungsseite: `SETTINGS_OVERVIEW_CSS` (`settings-overview`), `SETTING_STATUS_CSS` (`setting-status`: Geheimnis-Zeile, Verbindungstest) und `STATUS_INDICATOR_CSS` (`status-indicator`). Nur Theme-Variablen (UI-STANDARD). */
 export const WIKIJS_MAINTAINER_CSS = `/* Wiki.js Maintainer — nur Theme-CSS-Variablen, keine festen Farben (UI-STANDARD.md). */
 
@@ -70,6 +70,16 @@ export const WIKIJS_MAINTAINER_CSS = `/* Wiki.js Maintainer — nur Theme-CSS-Va
 
 /* Einstellungsseite aus Bereichen: Warnzeile unter der Schwelle (Kit: SETTINGS_OVERVIEW_CSS, src/obsidian/settings-overview.ts) */
 .okit-overview-warning .okit-status { font-size: var(--font-ui-medium); color: var(--text-normal); }
+.okit-overview-jump { cursor: var(--cursor-link); }
+.okit-overview-jump:focus-visible { box-shadow: 0 0 0 2px var(--background-modifier-border-focus); border-radius: var(--radius-s); }
+.okit-overview-jump .setting-item-control { flex: 0 0 auto; gap: var(--size-4-2); }
+.okit-overview-value { color: var(--text-muted); font-size: var(--font-ui-small); max-width: 9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.okit-overview-chevron { display: flex; color: var(--text-muted); }
+.okit-overview-jump .okit-status-label { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; white-space: nowrap; }
+.setting-item.okit-overview-jump { align-items: center; }
+.is-phone .modal .setting-item.okit-overview-jump { flex-direction: row; align-items: center; }
+.is-phone .modal .setting-item.okit-overview-jump .setting-item-info { flex: 1 1 0; min-width: 0; }
+.is-phone .modal .setting-item.okit-overview-jump .setting-item-control { width: auto; justify-content: flex-end; }
 
 /* Vorschau und Status in den Einstellungen (Kit: SETTING_STATUS_CSS, src/obsidian/setting-status.ts) */
 .okit-setting-status-host { flex-wrap: wrap; }

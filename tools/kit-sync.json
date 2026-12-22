@@ -1,10 +1,10 @@
 {
   "sources": {
     "obsidian-kit": {
-      "ref": "0.149.0"
+      "ref": "0.161.1"
     },
     "code-kit": {
-      "ref": "0.123.0"
+      "ref": "0.131.1"
     }
   },
   "targets": [
@@ -14,7 +14,14 @@
       "from": "src/pure",
       "modules": [
         "frontmatter",
-        "vault-path"
+        "vault-path",
+        "block-writer",
+        "insecure-hosts",
+        "note-edit",
+        "output-target",
+        "shared-settings",
+        "wikijs-api",
+        "filename-sanitizer-source"
       ],
       "rewrite": [
         [
@@ -46,7 +53,26 @@
         "is-record",
         "fold-case",
         "regexp-escape",
-        "cli-contract"
+        "cli-contract",
+        "capabilities",
+        "data-url",
+        "fences",
+        "filename-policy",
+        "filename-template",
+        "frontmatter-field",
+        "iso-date",
+        "list-summary",
+        "reasoning",
+        "sampling-profiles",
+        "snapshot-store",
+        "string-list",
+        "think-splitter",
+        "three-way-plan",
+        "validate-input",
+        "bytes-equal",
+        "fence-body",
+        "loopback",
+        "text-window"
       ]
     },
     {
@@ -66,7 +92,19 @@
         "settings-overview",
         "settings_walker",
         "shortcut-settings",
-        "status-indicator"
+        "status-indicator",
+        "desktop-require",
+        "external-settings",
+        "path-reservation",
+        "plugin-api",
+        "plugin-dir",
+        "replace-file-safely",
+        "safe-file-name",
+        "safe-redirect-request",
+        "shared-settings",
+        "sidebar-view",
+        "wikijs-client",
+        "write-ports"
       ],
       "rewrite": [
         [

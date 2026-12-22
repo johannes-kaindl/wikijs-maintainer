@@ -1,28 +1,24 @@
-// vendored from obsidian-kit@0.149.0, src/apps/wikijs-maintainer/core/paths.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.161.1, src/apps/wikijs-maintainer/core/paths.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Vault-Pfad ↔ Wiki-Pfad. Pure (kein obsidian-Import) — die Slugifizierung ist die
 // eine Stelle, an der sich Vault- und Wiki-Namensraum beruehren, und sie muss in
 // beide Richtungen deterministisch sein: derselbe Vault-Pfad ergibt ueber Jahre
 // denselben Wiki-Pfad, sonst zeigt jeder Snapshot ins Leere.
 
-import { fnv1a32Hex } from "../../../kit/fnv1a";
 import { parseFrontmatter } from "../../../kit/frontmatter";
 import { checkRelPath } from "../../../kit/rel-path";
 import { slugify } from "../../../kit/slug";
+import { normalizeVaultDir } from "../../../kit/vault-path";
 
 /** Ein einzelnes Pfad-Segment → Wiki-Slug: Kit-`slugify` mit `punctuation: "drop"`. Satzzeichen ohne
  *  Trennfunktion (`:`, `!`, `(` …) werden geloescht statt durch `-` ersetzt — sonst wuerde aus
  *  "04:35" "04-35" statt "0435", und ein Wiki-Pfad muss ueber Jahre derselbe bleiben. */
 const slugOf = (segment: string): string => slugify(segment, { punctuation: "drop" });
 
-function stripTrailingSlash(p: string): string {
-  return p.replace(/\/+$/, "");
-}
-
 /** Vault-Pfad → Wiki-Pfad; `null`, wenn die Datei nicht unter der Sync-Wurzel liegt.
  *  Die Ordnergrenze wird explizit geprueft — `_published_alt/` faengt zwar mit
  *  `_published` an, ist aber ein anderer Ordner. */
 export function vaultPathToWikiPath(vaultPath: string, syncRoot: string): string | null {
-  const root = stripTrailingSlash(syncRoot);
+  const root = normalizeVaultDir(syncRoot);
   const prefix = root === "" ? "" : `${root}/`;
   if (prefix !== "" && !vaultPath.startsWith(prefix)) return null;
   // Nur `.md` traegt hier eine Endung, die verschwinden soll. Bei jeder anderen Datei
@@ -82,18 +78,19 @@ export function anchorNeeded(wikiPath: string, vaultPath: string, syncRoot: stri
 /** Wiki-Pfad → Vault-Pfad fuer den Pull. Der Titel wird zum Dateinamen (er ist die
  *  menschenlesbare Fassung), aber nur, wenn er zum Pfad zurueckrechnet: der Push leitet den
  *  Wiki-Pfad aus dem Dateinamen ab, ein abweichender Titel liesse die Seite beim naechsten Push
- *  auf einen anderen Pfad wandern. Sonst gilt das letzte Pfadsegment. Zeichen, die kein
- *  Dateiname tragen kann, werden ersetzt.
+ *  auf einen anderen Pfad wandern. Sonst gilt das letzte Pfadsegment.
+ *  `safeName` bringt einen Dateinamen (ein Segment mit `.md`) in die Dateinamen-Richtlinie (Kit `safeFileName`, hineingereicht,
+ *  damit die Datei pure bleibt). Weicht der bereinigte Name vom Wiki-Pfad ab, faengt das der Pfad-Anker.
  *  Ein Pfadsegment, das selbst nicht dem Slug-Alphabet entspricht (Wiki.js erlaubt etwa `ß`), laesst sich
  *  nicht verlustfrei rueckrechnen; dafuer schreibt der Pull `wiki_path` ins Frontmatter ({@link anchorNeeded}). */
-export function wikiPathToVaultPath(wikiPath: string, syncRoot: string, title: string): string {
-  const root = stripTrailingSlash(syncRoot);
+export function wikiPathToVaultPath(wikiPath: string, syncRoot: string, title: string, safeName: (fileName: string) => string): string {
+  const root = normalizeVaultDir(syncRoot);
   const segments = wikiPath.split("/");
   const last = segments[segments.length - 1] ?? wikiPath;
   const folder = segments.slice(0, -1).join("/");
-  const clean = (text: string): string => text.replace(/[\\/:*?"<>|]/g, "-").replace(/^-+|-+$/g, "");
-  const fromTitle = clean(title);
-  const name = title.trim() !== "" && slugOf(fromTitle) === last ? fromTitle : clean(last);
+  const stem = (text: string): string => safeName(`${text}.md`).replace(/\.md$/i, "");
+  const fromTitle = title.trim() === "" ? "" : stem(title.trim());
+  const name = fromTitle !== "" && slugOf(fromTitle) === last ? fromTitle : stem(last);
   return [root, folder, `${name}.md`].filter((p) => p !== "").join("/");
 }
 
@@ -118,9 +115,5 @@ export function findSlugCollisions(vaultPaths: string[], syncRoot: string, ancho
     .map(([wikiPath, paths]) => ({ wikiPath, vaultPaths: paths }));
 }
 
-/** Dateiname des Snapshots zu einem Wiki-Pfad: FNV-1a-32 (code-kit `fnv1a32Hex`) als 8 Hex-Stellen.
- *  Hash statt Pfad, weil `/` im Dateinamen nicht geht und eine Ersetzungs-Regel
- *  (`/`→`__`) selbst wieder kollidieren kann. Der Klartext-Pfad steht im JSON. */
-export function snapshotFileName(wikiPath: string): string {
-  return `${fnv1a32Hex(wikiPath)}.json`;
-}
+/** Dateiname des Snapshots zu einem Wiki-Pfad: FNV-1a-32 als 8 Hex-Stellen (der Baustein `snapshot-store` aus code-kit, dieselbe Namensgebung wie bisher). */
+export { snapshotFileName } from "../../../kit/snapshot-store";

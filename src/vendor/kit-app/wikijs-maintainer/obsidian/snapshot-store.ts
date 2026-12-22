@@ -1,92 +1,64 @@
-// vendored from obsidian-kit@0.149.0, src/apps/wikijs-maintainer/obsidian/snapshot-store.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.161.1, src/apps/wikijs-maintainer/obsidian/snapshot-store.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Snapshots als Einzeldateien im Plugin-Datenordner (Spec § 2): data.json bleibt den
 // Settings vorbehalten, und ein defekter Snapshot reisst nicht den Bestand mit —
-// loadAll ueberspringt ihn, statt zu werfen.
-import type { DataAdapter } from "obsidian";
-import { parseSnapshot, serializeSnapshot, type Snapshot } from "../core/snapshot";
-import { snapshotFileName } from "../core/paths";
-import { ensureDir } from "../../../kit/ensure-dir";
+// loadAll ueberspringt ihn, statt zu werfen. Die Ablage ist der Baustein `snapshot-store` aus code-kit
+// (eine Datei je Seite, Hash-Dateiname, Uebernahme aus dem Plugin-Ordner); hier liegt nur der Port auf den Obsidian-Adapter.
+import { normalizePath, type DataAdapter } from "obsidian";
+import { snapshotCodec, type Snapshot } from "../core/snapshot";
+import { createSnapshotStore, type SnapshotFiles, type SnapshotStore as KitSnapshotStore } from "../../../kit/snapshot-store";
+import { readTextOrPrev, removeWithPrev, replaceTextSafely, REPLACE_PREV_SUFFIX } from "../../../kit-obsidian/replace-file-safely";
+import { normalizeVaultDir } from "../../../kit/vault-path";
+
+/** Die Dateien des Bausteins ueber den Adapter: sicher ersetzen statt `adapter.write` (das kuerzt das Ziel zuerst auf 0 Bytes), ein Fehlschlag wirft. */
+function filesOf(adapter: DataAdapter): SnapshotFiles {
+  return {
+    exists: (path) => adapter.exists(path),
+    mkdir: (path) => adapter.mkdir(path),
+    list: async (folder) => ({ files: (await adapter.list(folder)).files }),
+    read: (path) => readTextOrPrev(adapter, path),
+    async write(path, text) {
+      const r = await replaceTextSafely(adapter, path, text);
+      if (!r.ok) throw new Error(r.message);
+    },
+    remove: (path) => removeWithPrev(adapter, path),
+  };
+}
 
 export class SnapshotStore {
-  private readonly vaultFolder: string;
+  private readonly store: KitSnapshotStore<Snapshot>;
 
   /** `folder` leer: Plugin-Ordner (bisheriges Verhalten). Gesetzt: Ordner im Vault, damit die
-   *  Snapshots mit dem Vault auf ein zweites Geraet reisen. */
-  constructor(
-    private readonly adapter: DataAdapter,
-    private readonly pluginDir: string,
-    folder = "",
-  ) {
-    this.vaultFolder = folder.trim().replace(/^\/+|\/+$/g, "");
+   *  Snapshots mit dem Vault auf ein zweites Geraet reisen; die Snapshots im Plugin-Ordner werden beim ersten Laden kopiert (nicht verschoben). */
+  constructor(adapter: DataAdapter, pluginDir: string, folder = "") {
+    // NFC wie jeder Vault-Pfad: `replaceTextSafely`/`readTextOrPrev` normalisieren jeden Dateipfad, ein NFD geschriebener Ordner
+    // (Android, Linux: Bytes zaehlen) wuerde sonst im Listing gesehen, beim Lesen aber verfehlt und uebersprungen.
+    const bare = normalizeVaultDir(folder.trim());
+    const vaultFolder = bare === "" ? "" : normalizePath(bare);
+    const legacy = `${pluginDir}/snapshots`;
+    this.store = createSnapshotStore<Snapshot>({
+      files: filesOf(adapter),
+      dir: vaultFolder === "" ? legacy : vaultFolder,
+      ...(vaultFolder === "" ? {} : { adoptFrom: legacy }),
+      codec: snapshotCodec,
+      keyOf: (s) => s.wikiPath,
+      previousSuffix: REPLACE_PREV_SUFFIX,
+    });
   }
 
-  private get legacyDir(): string {
-    return `${this.pluginDir}/snapshots`;
+  loadAll(): Promise<Snapshot[]> {
+    return this.store.loadAll();
   }
 
-  private get dir(): string {
-    return this.vaultFolder === "" ? this.legacyDir : this.vaultFolder;
+  /** Dieselben Snapshots wie `loadAll`, ohne etwas zu schreiben (fuer die CLI-Aktionen, die nichts aendern duerfen). */
+  peekAll(): Promise<Snapshot[]> {
+    return this.store.peekAll();
   }
 
-  /** Die Snapshots im Plugin-Ordner, deren Uebernahme in den gesetzten Vault-Ordner noch aussteht; leer, wenn nichts zu uebernehmen ist.
-   *  Nur wenn der Zielordner noch keinen Snapshot traegt — ein dort vorhandener Stand gewinnt. Liest nur. */
-  private async pendingLegacy(): Promise<string[]> {
-    if (this.vaultFolder === "") return [];
-    if (await this.adapter.exists(this.dir)) {
-      const present = await this.adapter.list(this.dir);
-      if (present.files.some((f) => f.endsWith(".json"))) return [];
-    }
-    if (!(await this.adapter.exists(this.legacyDir))) return [];
-    return (await this.adapter.list(this.legacyDir)).files.filter((f) => f.endsWith(".json"));
+  save(snapshot: Snapshot): Promise<void> {
+    return this.store.save(snapshot);
   }
 
-  /** Beim ersten Laden mit neuem Ordner: Snapshots aus dem Plugin-Ordner kopieren (nicht
-   *  verschieben), sonst stuende der gesamte Bestand nach dem Umstellen auf `occupied`. */
-  private async adoptLegacy(): Promise<void> {
-    const legacy = await this.pendingLegacy();
-    if (legacy.length === 0) return;
-    await ensureDir(this.adapter, this.dir);
-    for (const file of legacy) {
-      await this.adapter.write(`${this.dir}/${file.slice(file.lastIndexOf("/") + 1)}`, await this.adapter.read(file));
-    }
-  }
-
-  private pathFor(wikiPath: string): string {
-    return `${this.dir}/${snapshotFileName(wikiPath)}`;
-  }
-
-  async loadAll(): Promise<Snapshot[]> {
-    await this.adoptLegacy();
-    return this.readDir(this.dir);
-  }
-
-  /** Dieselben Snapshots wie `loadAll`, ohne etwas zu schreiben: steht die Uebernahme aus dem Plugin-Ordner noch aus, wird von dort
-   *  gelesen, statt zu kopieren. Fuer Leser, die nichts aendern duerfen (die CLI-Aktionen). */
-  async peekAll(): Promise<Snapshot[]> {
-    return this.readDir((await this.pendingLegacy()).length > 0 ? this.legacyDir : this.dir);
-  }
-
-  private async readDir(dir: string): Promise<Snapshot[]> {
-    if (!(await this.adapter.exists(dir))) return [];
-    const listing = await this.adapter.list(dir);
-    const out: Snapshot[] = [];
-    for (const file of listing.files) {
-      // DataAdapter.list() liefert vollstaendige Pfade, nicht nur Dateinamen —
-      // endsWith(".json") reicht trotzdem, weil der Pfadanteil davor egal ist.
-      if (!file.endsWith(".json")) continue;
-      const parsed = parseSnapshot(await this.adapter.read(file));
-      if (parsed !== null) out.push(parsed);
-    }
-    return out;
-  }
-
-  async save(snapshot: Snapshot): Promise<void> {
-    await ensureDir(this.adapter, this.dir);
-    await this.adapter.write(this.pathFor(snapshot.wikiPath), serializeSnapshot(snapshot));
-  }
-
-  async remove(wikiPath: string): Promise<void> {
-    const path = this.pathFor(wikiPath);
-    if (await this.adapter.exists(path)) await this.adapter.remove(path);
+  remove(wikiPath: string): Promise<void> {
+    return this.store.remove(wikiPath);
   }
 }

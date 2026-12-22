@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.149.0, src/apps/wikijs-maintainer/obsidian/describe-outcome.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.161.1, src/apps/wikijs-maintainer/obsidian/describe-outcome.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Ergebnis-Text fuer einen Push/Pull, an EINER Stelle statt zweimal (main.ts-Commands
 // UND status-view.ts). Pure bis auf den i18n-Import -- kein Notice hier, das bleibt
 // Sache der Aufrufer (main.ts / status-view.ts), sonst waere dieses Modul an Obsidian
@@ -64,6 +64,8 @@ export function describeAdopt(outcome: AdoptOutcome, wikiPath: string): string {
 
 export function describePullOutcome(outcome: PullOutcome, wikiPath: string): string {
   if (outcome.kind === "written") return t("notice.pulled", wikiPath);
+  if (outcome.kind === "changed") return t("notice.pullChanged", wikiPath);
+  if (outcome.kind === "occupied") return t("notice.pullOccupied", wikiPath, outcome.vaultPath);
   return t("notice.pullSkipped", wikiPath);
 }
 
