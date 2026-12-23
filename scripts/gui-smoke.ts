@@ -32,6 +32,8 @@
  * # einmal anlegen (fragt den Schlüssel verdeckt ab):
  * security add-generic-password -U -s wikijs-maintainer-smoke -a https://… -w
  * npm run smoke:gui -- --port <port> --echt
+ * npm run smoke:gui -- --port <port> --umgebung     # Wegwerf-Instanz: WIKIJS_URL + WIKIJS_TOKEN aus der Umgebung
+ * OBSIDIAN_CLI_HOME=<fremdes HOME der Zweitinstanz> OBSIDIAN_SHELL=<Programm>   # sonst sind die CLI-Punkte „nichts gemessen“
  * npm run smoke:gui -- --port <port>                # gegen Stub, Vault-Name: wikijs-maintainer
  * npm run smoke:gui -- --port <port> --live         # gegen die konfigurierte Wiki-Instanz
  * npm run smoke:gui -- --port <port> --keep         # Testnotizen stehen lassen
@@ -50,12 +52,13 @@
 // importiert, nicht vendored: sie ist plugin-neutral und lief zuvor byte-identisch in
 // sechs Repos. Fehlt das Dach (fremder Checkout), bricht esbuild beim Auflösen ab — das
 // ist die gewollte Meldung. Was ihr fehlt, wird DORT ergänzt, nicht hier nachgebaut.
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import { cwd } from "node:process";
-import { Cdp, attachTo, beimAbbruch, bereiteInstanzVor, clearNotices, istAbgebrochen, ladePluginNeu, pollUntil, requireVisible, schliesseEinstellungen } from "../../../tools/obsidian-cdp/cdp.js";
+import { Cdp, attachTo, beimAbbruch, bereiteInstanzVor, clearNotices, istAbgebrochen, ladePluginNeu, pollUntil, requireVisible, schliesseDialog, schliesseEinstellungen } from "../../../tools/obsidian-cdp/cdp.js";
 import { mobilAus, mobilEin } from "../../../tools/obsidian-cdp/chat-layout.js";
 import { capture } from "../../../tools/obsidian-cdp/shot.js";
 import { createBilanz, parseArgs, runDriver } from "../../../tools/obsidian-cdp/bilanz.js";
@@ -95,6 +98,13 @@ const PUNKTE = [
   "16. Bestand übernehmen: Wiki-Seite wird zur Notiz mit Snapshot, im Wiki wird nichts geschrieben",
   "17. Einstellungsseite: alle Zeilen gezeichnet, Schlüssel maskiert, Eingabe wird gespeichert, „Verbindung testen“ antwortet",
   "18. Der Zugang des Laufs steht weder in data.json noch im Vault noch im Schlüsselbund der Instanz",
+  "19. CLI push ohne overwrite: abgelehnt, im Wiki entsteht nichts",
+  "20. CLI push mit overwrite: legt an und ändert die Seite",
+  "21. CLI push dry-run und ohne overwrite auf geänderter Notiz: Wiki unverändert",
+  "22. CLI push bei fremd geänderter Seite: needs-review, Wiki unangetastet",
+  "23. Drift in der Oberfläche: Push nach fremder Änderung überschreibt das Wiki nicht ungefragt",
+  "24. Basis-URL mit Leerzeichen am Rand: Verbindung steht, data.json trägt sie getrimmt",
+  "25. Echtes Speichern: der API-Schlüssel steht nicht in data.json",
 ] as const;
 
 const bilanz = createBilanz({ punkte: PUNKTE });
@@ -255,6 +265,18 @@ async function fuehreCommandAus(cdp: Cdp, file: string | null, commandId: string
 
 const security: Security = (a) => execFileSync("security", a, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
 
+interface CliAntwort { roh: string; ms: number }
+
+/** Ein Befehl am CLI der Zweitinstanz. Nur mit fremdem HOME, dessen Socket existiert: so ist die reguläre Instanz unerreichbar. */
+function cliRuf(programm: string, home: string, vault: string, befehl: string, args: string[]): CliAntwort {
+  if (home === homedir() || !existsSync(join(home, ".obsidian-cli.sock"))) throw new Error("Kein eigener CLI-Socket der Zweitinstanz.");
+  const start = Date.now();
+  const r = spawnSync(programm, ["run", "--", `vault=${vault}`, befehl, ...args, "format=json"], { encoding: "utf8", env: { ...process.env, HOME: home }, timeout: 280000 });
+  const ms = Date.now() - start;
+  console.log(`  CLI ${befehl} ${args.join(" ")} → Exit ${String(r.status)} in ${ms} ms: ${(r.stdout || r.stderr).trim().slice(0, 260)}`);
+  return { roh: `${r.stdout}${r.stderr}`, ms };
+}
+
 /** Dateien unter `ordner` (rekursiv), die `geheimnis` im Klartext tragen. */
 function dateienMit(ordner: string, geheimnis: string): string[] {
   return readdirSync(ordner, { recursive: true, withFileTypes: true })
@@ -331,7 +353,10 @@ async function main(): Promise<void> {
   const live = args.has("live");
   const echt = args.has("echt");
   const probe = args.has("probe-zugang");
-  if ([live, echt, probe].filter(Boolean).length > 1) throw new Error("--live, --echt und --probe-zugang schließen einander aus.");
+  const umgebung = args.has("umgebung");
+  if ([live, echt, probe, umgebung].filter(Boolean).length > 1) throw new Error("--live, --echt, --umgebung und --probe-zugang schließen einander aus.");
+  const zugangUmgebung: Zugang | null = umgebung ? { baseUrl: process.env.WIKIJS_URL ?? "", apiKey: process.env.WIKIJS_TOKEN ?? "" } : null;
+  if (zugangUmgebung && (!zugangUmgebung.baseUrl || !zugangUmgebung.apiKey)) throw new Error("--umgebung braucht WIKIJS_URL und WIKIJS_TOKEN.");
   // Vor dem Andocken: ein fehlender Eintrag soll den Lauf beenden, bevor er etwas anfasst.
   const zugangEcht: Zugang | null = echt ? zugangAusSchluesselbund(args.value("schluesselbund") ?? SCHLUESSELBUND_DIENST, security) : null;
   let probeDienst: string | null = null;
@@ -474,8 +499,9 @@ async function main(): Promise<void> {
     if (!neu.geladen || !neu.aktuell) throw new Error(`Plugin nach dem Neuladen nicht auf dem Stand der Platte — ${neu.hinweis}`);
     if (!live) {
       // Gegenstelle: die echte Instanz aus dem Schlüsselbund, sonst der Stub. Der Zugang bleibt im Speicher (Punkt 18).
-      if (zugangEcht) {
-        zugang = zugangEcht;
+      const vorgegeben = zugangEcht ?? zugangUmgebung;
+      if (vorgegeben) {
+        zugang = vorgegeben;
       } else {
         const schluessel = `smoke-${randomBytes(12).toString("hex")}`;
         stub = await startWikiStub(schluessel);
@@ -1219,6 +1245,108 @@ async function main(): Promise<void> {
       const treffer = dateienMit(ablage.basis, zugang.apiKey);
       record(punkt18, !ablage.inData && !ablage.imBund && treffer.length === 0,
         `data.json: ${ablage.inData} · Schlüsselbund der Instanz: ${ablage.imBund} · Dateien im Vault mit dem Schlüssel: ${treffer.length}`);
+    }
+
+    // --- 19.–22. Der CLI-Befehl push ------------------------------------------
+    const cliHome = process.env.OBSIDIAN_CLI_HOME;
+    const cliProgramm = process.env.OBSIDIAN_SHELL;
+    const cliPfad = notePath("cli");
+    const cliSlug = `${PREFIX}-cli`;
+    const schreibeNotiz = (pfad: string, body: string): Promise<boolean> => cdp.evaluate<boolean>(`
+      const old = app.vault.getAbstractFileByPath(${JSON.stringify(pfad)});
+      if (old) await app.vault.modify(old, ${JSON.stringify(body)}); else await app.vault.create(${JSON.stringify(pfad)}, ${JSON.stringify(body)});
+      await new Promise((r) => setTimeout(r, 500));
+      return true;
+    `);
+    const wikiText = async (slug: string): Promise<string | null> => {
+      const seite = await wiki!.find(slug);
+      return seite ? await wiki!.content(seite.id) : null;
+    };
+    if (!cliHome || !cliProgramm) {
+      for (const name of PUNKTE.filter((n) => /^(19|20|21|22)\./.test(n))) bilanz.unmeasured(name, "OBSIDIAN_CLI_HOME oder OBSIDIAN_SHELL fehlt.");
+    } else {
+      const push = (...mehr: string[]): CliAntwort => cliRuf(cliProgramm, cliHome, vault, `${PLUGIN_ID}:push`, [`path=${cliPfad}`, ...mehr]);
+      cliRuf(cliProgramm, cliHome, vault, `${PLUGIN_ID}:status`, []);
+      cliRuf(cliProgramm, cliHome, vault, `${PLUGIN_ID}:test-connection`, []);
+      cliRuf(cliProgramm, cliHome, vault, `${PLUGIN_ID}:plan`, []);
+      await schreibeNotiz(cliPfad, "# CLI\n\nErste Fassung.\n");
+      const ohne = push();
+      const nachOhne = await wikiText(cliSlug);
+      record(PUNKTE.find((n) => n.startsWith("19."))!, /refused/.test(ohne.roh) && nachOhne === null, `${ohne.ms} ms · Seite im Wiki: ${nachOhne === null ? "nein" : "ja"}`);
+      const anlegen = push("overwrite");
+      const nachAnlegen = await wikiText(cliSlug);
+      await schreibeNotiz(cliPfad, "# CLI\n\nZweite Fassung.\n");
+      const trocken = push("dry-run", "overwrite");
+      const ohne2 = push();
+      const nachTrocken = await wikiText(cliSlug);
+      record(PUNKTE.find((n) => n.startsWith("21."))!, /would update/.test(trocken.roh) && /refused/.test(ohne2.roh) && nachTrocken === nachAnlegen && nachTrocken !== null,
+        `dry-run ${trocken.ms} ms · ohne overwrite ${ohne2.ms} ms · Wiki unverändert: ${nachTrocken === nachAnlegen}`);
+      const aendern = push("overwrite");
+      const nachAendern = await wikiText(cliSlug);
+      record(PUNKTE.find((n) => n.startsWith("20."))!, (nachAnlegen ?? "").includes("Erste Fassung") && (nachAendern ?? "").includes("Zweite Fassung"),
+        `anlegen ${anlegen.ms} ms · ändern ${aendern.ms} ms · Inhalt folgt der Notiz: ${(nachAendern ?? "").includes("Zweite Fassung")}`);
+      const seite = await wiki.find(cliSlug);
+      if (!seite) bilanz.unmeasured(PUNKTE.find((n) => n.startsWith("22."))!, "Seite fehlt im Wiki.");
+      else {
+        await wiki.setForeignContent(seite.id, "CLI", "Fremde Fassung aus dem Wiki.\n");
+        await schreibeNotiz(cliPfad, "# CLI\n\nDritte Fassung.\n");
+        const konflikt = push("overwrite");
+        const nachKonflikt = await wikiText(cliSlug);
+        record(PUNKTE.find((n) => n.startsWith("22."))!, /needs-review/.test(konflikt.roh) && (nachKonflikt ?? "").includes("Fremde Fassung"),
+          `${konflikt.ms} ms · Wiki behält die fremde Fassung: ${(nachKonflikt ?? "").includes("Fremde Fassung")}`);
+      }
+    }
+    // --- 23. Drift beim Push aus der Oberfläche ------------------------------
+    {
+      const punkt = PUNKTE.find((n) => n.startsWith("23."))!;
+      const pfad = notePath("drift");
+      await schreibeNotiz(pfad, "# Drift\n\nErste Fassung.\n");
+      await fuehreCommandAus(cdp, pfad, `${PLUGIN_ID}:push-current-note`);
+      const seite = await wiki.find(`${PREFIX}-drift`);
+      if (!seite) bilanz.unmeasured(punkt, "Erster Push hat die Seite nicht angelegt.");
+      else {
+        await wiki.setForeignContent(seite.id, "Drift", "Fremde Fassung aus dem Wiki.\n");
+        await schreibeNotiz(pfad, "# Drift\n\nZweite Fassung.\n");
+        const meldung = await fuehreCommandAus(cdp, pfad, `${PLUGIN_ID}:push-current-note`, 8000);
+        const dialog = await cdp.evaluate<string>(`return activeDocument.querySelector(".modal-container .modal-title")?.textContent ?? document.querySelector(".modal-container .modal-title")?.textContent ?? "";`);
+        const inhalt = await wikiText(`${PREFIX}-drift`);
+        record(punkt, (inhalt ?? "").includes("Fremde Fassung"), `Dialog „${dialog}“ · Meldung „${meldung.slice(0, 120)}“ · Wiki behält die fremde Fassung: ${(inhalt ?? "").includes("Fremde Fassung")}`);
+        if (dialog) await schliesseDialog(cdp);
+      }
+    }
+    // --- 24./25. Echtes Speichern (ohne die Sperren des Laufs) ---------------
+    if (!zugang) {
+      for (const name of PUNKTE.filter((n) => /^(24|25)\./.test(n))) bilanz.unmeasured(name, "kein Zugang vom Treiber gesetzt.");
+    } else {
+      const echtGespeichert = await cdp.evaluate<{ schluesselInData: boolean; basis: string; verbunden: boolean; seiten: string }>(`
+        const p = app.plugins.plugins[${JSON.stringify(PLUGIN_ID)}];
+        if (p.smokeSperre) { delete p.saveData; app.secretStorage.setSecret = p.smokeSperre; delete p.smokeSperre; }
+        p.settings.baseUrl = "   " + ${JSON.stringify(zugang.baseUrl)} + "  ";
+        await p.saveSettings();
+        const pfad = app.vault.configDir + "/plugins/${PLUGIN_ID}/data.json";
+        const data = await app.vault.adapter.read(pfad);
+        await app.plugins.disablePlugin(${JSON.stringify(PLUGIN_ID)});
+        await app.plugins.enablePlugin(${JSON.stringify(PLUGIN_ID)});
+        const q = app.plugins.plugins[${JSON.stringify(PLUGIN_ID)}];
+        let seiten = "", verbunden = false;
+        app.setting.open(); app.setting.openTabById(${JSON.stringify(PLUGIN_ID)});
+        const tab = app.setting.activeTab;
+        await new Promise((r) => setTimeout(r, 800));
+        const knopf = [...tab.containerEl.querySelectorAll("button")].find((b) => /test/i.test(b.textContent));
+        knopf?.click();
+        for (let i = 0; i < 80; i++) {
+          seiten = tab.containerEl.querySelector(".okit-status-label")?.textContent ?? "";
+          if (/connected|verbunden|reject|failed|fehl/i.test(seiten)) break;
+          await new Promise((r) => setTimeout(r, 150));
+        }
+        verbunden = /connected|verbunden/i.test(seiten);
+        return { schluesselInData: data.includes(q.settings.apiKey) || data.includes(${JSON.stringify(zugang.apiKey)}), basis: JSON.parse(data).baseUrl, verbunden, seiten };
+      `);
+      await schliesseEinstellungen(cdp);
+      record(PUNKTE.find((n) => n.startsWith("24."))!, echtGespeichert.verbunden && echtGespeichert.basis === zugang.baseUrl,
+        `Verbindung: „${echtGespeichert.seiten.slice(0, 80)}“ · data.json baseUrl „${echtGespeichert.basis}“`);
+      record(PUNKTE.find((n) => n.startsWith("25."))!, !echtGespeichert.schluesselInData, `Schlüssel in data.json: ${echtGespeichert.schluesselInData}`);
+      await cdp.evaluate(`const p = app.plugins.plugins[${JSON.stringify(PLUGIN_ID)}]; p.settings.apiKey = ""; await p.saveSettings(); return true;`);
     }
 
     const bilder = args.value("bilder");
