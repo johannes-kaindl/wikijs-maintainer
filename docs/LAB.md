@@ -1,3 +1,9 @@
+---
+plugin: wikijs-maintainer
+bereich: internal
+summary: "Diese Datei ist die Quelle der Wahrheit für src/vendor/kit/wikijs-api.ts (Quelle im Kit: src/pure/wikijs-api.ts) — nicht die Online-Dokumentation."
+---
+
 # LAB — gemessenes GraphQL-Schema
 
 **Instanz:** eine produktive Wiki.js-2.5.x-Installation · **gemessen:** 2026-08-09

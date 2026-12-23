@@ -1,3 +1,9 @@
+---
+plugin: wikijs-maintainer
+bereich: internal
+summary: "Was der erste Durchlauf gefunden hat (beides behoben): pages.update verlangt content und tags, obwohl das Schema sie als optional führt — jedes Depublizieren schlug fehl."
+---
+
 # SMOKE — Prüfliste gegen echtes Obsidian + echtes Wiki.js
 
 > [!tip] Ein Teil dieser Punkte läuft automatisch

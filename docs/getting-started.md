@@ -1,3 +1,9 @@
+---
+plugin: wikijs-maintainer
+bereich: tutorial
+summary: "This takes you from the install to your first published page."
+---
+
 # Getting started
 
 This takes you from the install to your first published page. You need Obsidian 1.15.1 or newer, the plugin installed (see the [README](https://github.com/johannes-kaindl/wikijs-maintainer/blob/main/README.md#install)) and a **Wiki.js 2.x** instance you can reach.
