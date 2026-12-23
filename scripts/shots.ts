@@ -613,7 +613,7 @@ async function main(): Promise<void> {
     // Wegwerf-Profil stehen. War vorher kein Schlüssel da, wird der Eintrag ganz entfernt.
     if (vorher.apiKey === "") {
       await cdp
-        .evaluate(`app.secretStorage?.deleteSecret?.("wikijs-maintainer-api-key"); return true;`)
+        .evaluate(`app.secretStorage?.deleteSecret?.(app.plugins.plugins["wikijs-maintainer"].settings.apiKeySecretId || "wikijs-maintainer-api-key"); return true;`)
         .catch(() => {
           console.log("  ! Schlüsselbund-Eintrag konnte nicht entfernt werden — von Hand prüfen");
         });

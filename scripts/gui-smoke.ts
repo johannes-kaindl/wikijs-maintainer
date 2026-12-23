@@ -64,8 +64,8 @@ import { SCHLUESSELBUND_DIENST, zugangAusSchluesselbund, type Security, type Zug
 
 const PLUGIN_ID = "wikijs-maintainer";
 const STATUS_VIEW = "wikijs-status";
-/** Feste ID des Schlüsselbund-Eintrags (`API_KEY_SECRET_ID` in `src/vendor/kit-app/wikijs-maintainer/core/settings-types.ts`). */
-const API_KEY_SECRET_ID = "wikijs-maintainer-api-key";
+/** Ausdruck in der App für die Kennung des Schlüsselbund-Eintrags: die mit Vault-Salz aus den Einstellungen, vor deren Einführung die feste. */
+const API_KEY_ID_EXPR = `(app.plugins.plugins["wikijs-maintainer"].settings.apiKeySecretId || "wikijs-maintainer-api-key")`;
 
 /** Alle Wiki-Pfade und Vault-Dateien des Smokes tragen dieses Präfix. Das ist die
  *  Zusicherung an den Maintainer: der Treiber fasst nichts an, was nicht ihm gehört —
@@ -367,7 +367,7 @@ async function main(): Promise<void> {
     p.settings.apiKey = ${JSON.stringify(previousApiKey ?? "")};
     p.settings.baseUrl = ${JSON.stringify(previousBaseUrl)};
     await p.saveSettings();
-    ${previousApiKey === "" ? `await app.secretStorage?.deleteSecret?.(${JSON.stringify(API_KEY_SECRET_ID)});` : ""}
+    ${previousApiKey === "" ? `await app.secretStorage?.deleteSecret?.(${API_KEY_ID_EXPR});` : ""}
     return true;
   `;
 
@@ -494,7 +494,7 @@ async function main(): Promise<void> {
         p.saveData = (d) => speichere({ ...d, apiKey: "", baseUrl: ${JSON.stringify(previousBaseUrl)} });
         const setze = app.secretStorage.setSecret;
         p.smokeSperre = setze;
-        app.secretStorage.setSecret = function (id, v) { if (id !== ${JSON.stringify(API_KEY_SECRET_ID)}) return setze.call(this, id, v); };
+        app.secretStorage.setSecret = function (id, v) { if (id !== ${API_KEY_ID_EXPR}) return setze.call(this, id, v); };
         p.settings.baseUrl = ${JSON.stringify(zugang.baseUrl)};
         p.settings.apiKey = ${JSON.stringify(zugang.apiKey)};
         return true;
@@ -1214,7 +1214,7 @@ async function main(): Promise<void> {
         await p.saveSettings();
         const key = p.settings.apiKey;
         const data = await app.vault.adapter.read(app.vault.configDir + "/plugins/${PLUGIN_ID}/data.json");
-        return { inData: data.includes(key), imBund: app.secretStorage.getSecret(${JSON.stringify(API_KEY_SECRET_ID)}) === key, basis: app.vault.adapter.getBasePath() };
+        return { inData: data.includes(key), imBund: app.secretStorage.getSecret(${API_KEY_ID_EXPR}) === key, basis: app.vault.adapter.getBasePath() };
       `);
       const treffer = dateienMit(ablage.basis, zugang.apiKey);
       record(punkt18, !ablage.inData && !ablage.imBund && treffer.length === 0,
