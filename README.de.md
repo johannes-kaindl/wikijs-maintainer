@@ -20,7 +20,7 @@ Obsidian-Plugin, das Notizen aus **einem** Ordner deines Vaults über die GraphQ
 ## Voraussetzungen
 
 - Obsidian 1.15.1 oder neuer.
-- Eine **Wiki.js-2.x**-Instanz, die über HTTPS erreichbar ist.
+- Eine **Wiki.js-2.x**-Instanz, die über HTTPS erreichbar ist (unverschlüsseltes `http` nur, wenn du es in den Einstellungen für diese Adresse erlaubst).
 - Einen API-Schlüssel aus einer Wiki.js-Gruppe mit **Schreibrecht auf Seiten** (Administration → Gruppen → API-Zugriff).
 
 ## Installation
@@ -47,7 +47,7 @@ Obsidian hält den zuvor geladenen `main.js` im Speicher — nach dem Kopieren d
 Im Einstellungs-Tab des Plugins eintragen:
 
 - **Wiki-URL** — Basis-URL deiner Instanz, ohne `/graphql`.
-- **API-Schlüssel** — Token einer Gruppe mit Schreibrecht auf Seiten. Ein Schlüssel ohne dieses Recht lässt jeden Push mit einer Authentifizierungsmeldung scheitern, nicht still ins Leere laufen.
+- **API-Schlüssel** — Token einer Gruppe mit Schreibrecht auf Seiten. Ein Schlüssel ohne dieses Recht lässt jeden Push mit einer Authentifizierungsmeldung scheitern, nicht still ins Leere laufen. Er liegt im Schlüsselbund von Obsidian, nicht in `data.json`.
 - **Sync-Ordner** — der Vault-Ordner, dessen Notizen veröffentlicht werden (Standard `_published`). `_published/Netzwerk/DNS-Setup.md` wird zu `netzwerk/dns-setup`.
 - **Verbindung testen** — listet die Seiten deiner Sprache und prüft so URL und API-Schlüssel mit einem Klick
 - **Snapshot-Ordner** — wo die Sync-Snapshots liegen. Leer (Standard): der Plugin-Ordner, der nicht mit dem Vault reist; ein Vault-Ordner wie `.wikijs-snapshots` lässt ein zweites Gerät den Vault mit sauberem Plan öffnen

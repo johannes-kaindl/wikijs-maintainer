@@ -20,7 +20,7 @@ Obsidian plugin that publishes and syncs notes from one folder of your vault to 
 ## Requirements
 
 - Obsidian 1.15.1 or newer.
-- A **Wiki.js 2.x** instance you can reach over HTTPS.
+- A **Wiki.js 2.x** instance you can reach over HTTPS (plain `http` only after you allow it for that address in the settings).
 - An API key from a Wiki.js group with **write access to pages** (Administration → Groups → API Access).
 
 ## Install
@@ -47,7 +47,7 @@ Or, with the target folder in the environment: `OBSIDIAN_PLUGIN_DIR=… npm run 
 Open the plugin's settings tab and fill in:
 
 - **Wiki URL** — base URL of your Wiki.js instance, without `/graphql` (e.g. `https://wiki.example.org`).
-- **API key** — a token from a Wiki.js **group with write access to pages** (Administration → Groups → API Access). A key without page-write rights fails every push with an authentication error, not a silent no-op.
+- **API key** — a token from a Wiki.js **group with write access to pages** (Administration → Groups → API Access). A key without page-write rights fails every push with an authentication error, not a silent no-op. The key is kept in Obsidian's secret storage, not in `data.json`.
 - **Sync folder** — the vault folder whose notes get published (default `_published`). Its structure maps 1:1 onto wiki paths: `_published/Network/DNS-Setup.md` becomes `network/dns-setup`. Moving a note into this folder is a publication decision.
 - **Test connection** — lists the pages of your locale to check URL and API key in one click
 - **Snapshot folder** — where the sync snapshots live. Empty (default): the plugin folder, which does not travel with your vault; a vault folder such as `.wikijs-snapshots` lets a second device open the same vault with a clean plan
