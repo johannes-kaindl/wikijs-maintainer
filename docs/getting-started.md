@@ -27,7 +27,7 @@ Create the folder `_published` in your vault and move a note into it, for exampl
 
 ## 4. Look at the plan
 
-Run **Show sync status** from the command palette. The view **Wiki.js sync status** lists every page under the sync folder. Your note shows as **New**.
+Run **Open sidebar** from the command palette. The view **Wiki.js sync status** lists every page under the sync folder. Your note shows as **New**.
 
 ## 5. Push
 

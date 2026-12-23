@@ -23,6 +23,7 @@ All notable changes to this plugin. Format: [Keep a Changelog](https://keepachan
 
 ### Changed
 
+- The command that opens the sidebar is now called “Open sidebar”; your shortcut stays.
 - **Settings page:** the settings open as one overview with sections and a short value per row. The time limit is a number field instead of a slider; your stored value is kept.
 - Settings page grouped into sections with a native folder picker, a masked API key row and an inline connection test; the timeout field now stores exactly what it shows.
 
