@@ -47,7 +47,7 @@ Or, with the target folder in the environment: `OBSIDIAN_PLUGIN_DIR=… npm run 
 Open the plugin's settings tab and fill in:
 
 - **Wiki URL** — base URL of your Wiki.js instance, without `/graphql` (e.g. `https://wiki.example.org`).
-- **API key** — a token from a Wiki.js **group with write access to pages** (Administration → Groups → API Access). A key without page-write rights fails every push with an authentication error, not a silent no-op. The key is kept in Obsidian's secret storage, not in `data.json`.
+- **API key** — a token from a Wiki.js **group with write access to pages** (Administration → Groups → API Access). A key without page-write rights fails every push with an authentication error, not a silent no-op. The key is kept in Obsidian's secret storage, not in `data.json`. If the secret storage does not take a key that is already in `data.json` (left over from an earlier version), it stays there in plain text; the plugin says so in a notice and next to the field, and entering it again moves it.
 - **Sync folder** — the vault folder whose notes get published (default `_published`). Its structure maps 1:1 onto wiki paths: `_published/Network/DNS-Setup.md` becomes `network/dns-setup`. Moving a note into this folder is a publication decision.
 - **Test connection** — lists the pages of your locale to check URL and API key in one click
 - **Snapshot folder** — where the sync snapshots live. Empty (default): the plugin folder, which does not travel with your vault; a vault folder such as `.wikijs-snapshots` lets a second device open the same vault with a clean plan
@@ -71,7 +71,7 @@ Five commands, all from the command palette:
 
 The plugin adds commands to Obsidian's command line interface (it has to be switched on in Obsidian's general settings; the interface exists since Obsidian 1.12.2, and this plugin needs 1.15.1 anyway). They run as `obsidian <command>`, work against the running desktop app and answer in English. For a vault that is not the default one, put `vault=<name>` **in front of** the command (otherwise the answer is `Error: Command … not found`). The exit code of `obsidian` is 0 even when a command fails: an error is a line starting with `Error: `, or, with `format=json`, `"ok": false`.
 
-All of them only read. Pushing, pulling, importing, adopting a page and discarding a snapshot stay in the app.
+All but `push` only read. Pushing all changes, pulling, importing, adopting a page and discarding a snapshot stay in the app.
 
 | Command | Parameters | What it does |
 |---|---|---|
@@ -79,6 +79,7 @@ All of them only read. Pushing, pulling, importing, adopting a page and discardi
 | `wikijs-maintainer:plan` | `include-unchanged`, `limit=<n>` (default 50) | Per page what a push or pull would do, the same plan as the sync status view; collisions and missing required fields are named |
 | `wikijs-maintainer:import-preview` | `limit=<n>` (default 50) | The notes the import of existing wiki pages would create, and the notes that already lie on a page |
 | `wikijs-maintainer:test-connection` | | Checks URL, API key and reachability and counts the pages of the configured locale |
+| `wikijs-maintainer:push` | `path=` or `file=`, `dry-run`, `overwrite` | Pushes one note: creates, updates or moves its page. Without `overwrite` it only says what it would do. A page that changed in the wiki, or a conflict, stays in the app |
 
 Every command also takes `format=json`. `plan`, `import-preview` and `test-connection` ask the configured wiki for its page list and send the stored API key with that request. They wait up to 240 seconds and can end with an error; the request to the wiki itself gives up after the **Request timeout** of the settings (5 to 120 seconds).
 
@@ -109,7 +110,7 @@ $ obsidian wikijs-maintainer:plan format=json
 ```
 
 - **No server text, no secrets:** answers never carry the API key or the wiki URL. When the wiki fails, the message is the plugin's own (rejected key, no answer, GraphQL error, HTTP status); the wiki's own wording is shown only in the app.
-- **Nothing is written,** neither in the vault nor in the wiki, so `paths` is always empty. If you have just set a **Snapshot folder**, the commands read the snapshots from the plugin folder and leave the one-time copy into the new folder to the app.
+- **The reading commands write nothing,** neither in the vault nor in the wiki, so their `paths` is always empty; `push` names the snapshot file it wrote. If you have just set a **Snapshot folder**, the commands read the snapshots from the plugin folder and leave the one-time copy into the new folder to the app.
 
 ## How it works
 

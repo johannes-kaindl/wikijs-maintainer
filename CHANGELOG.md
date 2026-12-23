@@ -8,10 +8,18 @@ All notable changes to this plugin. Format: [Keep a Changelog](https://keepachan
 
 - New pages get file names that follow the filename policy; the wiki title is kept in the note where the file name differs.
 - Legacy snapshots are also found when the configured folder uses decomposed (NFD) names.
+- If the keychain cannot store the API key later, it is no longer written into `data.json`; a key that was already there stays, and the settings say so.
+- A snapshot copy that another device left unfinished in a synced snapshot folder is no longer repeated on this device.
+- Blanks around the wiki URL are ignored.
+
+### Security
+
+- Security fix: the Wiki.js token is no longer sent over plain http to a foreign host without your explicit per-host permission. The conflict dialog now defaults to Cancel on Enter, and Keep local is marked as destructive.
 
 ### Added
 
 - The help row in the settings has a new button, “Request a feature”.
+- The command line has `wikijs-maintainer:push` for one note; it writes only with `overwrite`, and conflicts stay in the app.
 
 ### Changed
 
