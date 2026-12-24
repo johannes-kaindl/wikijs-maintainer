@@ -6,6 +6,9 @@ All notable changes to this plugin. Format: [Keep a Changelog](https://keepachan
 
 ### Fixed
 
+- “Keep local” in the conflict dialog writes nothing if the page changed again while the dialog was open.
+- Pulling a new wiki page keeps its description, tags and unpublished state, so the next push no longer clears them or publishes the page.
+- “Adopt page” also compares title, description, tags and visibility. Removing a note no longer touches a different page that now sits under its path, and the push report names blocked pages.
 - Deleting or unpublishing a page now says first whether it was changed in the wiki since your last sync; if it changes while the dialog is open, nothing is written.
 - New pages get file names that follow the filename policy; the wiki title is kept in the note where the file name differs.
 - Legacy snapshots are also found when the configured folder uses decomposed (NFD) names.
