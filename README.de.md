@@ -71,7 +71,7 @@ Fünf Befehle, alle über die Befehlspalette:
 
 Das Plugin ergänzt die Kommandozeile von Obsidian um eigene Befehle (sie muss in den allgemeinen Einstellungen von Obsidian eingeschaltet sein; es gibt sie ab Obsidian 1.12.2, und dieses Plugin braucht ohnehin 1.15.1). Sie laufen als `obsidian <befehl>`, arbeiten gegen die laufende Desktop-App und antworten auf Englisch. Für einen Vault, der nicht der Standard-Vault ist, gehört `vault=<Name>` **vor** den Befehl (sonst lautet die Antwort `Error: Command … not found`). Der Exit-Code von `obsidian` ist auch bei einem Fehler 0: Ein Fehler ist eine Zeile, die mit `Error: ` beginnt, oder mit `format=json` ein `"ok": false`.
 
-Außer `push` lesen alle Befehle nur. Alle Änderungen pushen, Pullen, Importieren, eine Seite übernehmen und einen Snapshot verwerfen bleiben in der App.
+Alle Befehle lesen nur. Pushen, Pullen, Importieren, eine Seite übernehmen und einen Snapshot verwerfen bleiben in der App.
 
 | Befehl | Parameter | Was er tut |
 |---|---|---|
@@ -79,7 +79,6 @@ Außer `push` lesen alle Befehle nur. Alle Änderungen pushen, Pullen, Importier
 | `wikijs-maintainer:plan` | `include-unchanged`, `limit=<n>` (Standard 50) | Je Seite, was ein Push oder Pull täte, derselbe Plan wie in der Status-Ansicht; Kollisionen und fehlende Pflichtfelder werden genannt |
 | `wikijs-maintainer:import-preview` | `limit=<n>` (Standard 50) | Welche Notizen die Übernahme bestehender Wiki-Seiten anlegen würde und welche Notizen schon auf einer Seite liegen |
 | `wikijs-maintainer:test-connection` | | Prüft URL, API-Schlüssel und Erreichbarkeit und zählt die Seiten der eingestellten Sprache |
-| `wikijs-maintainer:push` | `path=` oder `file=`, `dry-run`, `overwrite` | Pusht eine Notiz: legt die Seite an, aktualisiert oder verschiebt sie. Ohne `overwrite` sagt er nur, was er täte. Eine im Wiki geänderte Seite oder ein Konflikt bleibt in der App |
 
 Jeder Befehl kennt außerdem `format=json`. `plan`, `import-preview` und `test-connection` fragen beim eingestellten Wiki die Seitenliste ab und senden dabei den gespeicherten API-Schlüssel. Sie warten bis zu 240 Sekunden und können mit einem Fehler enden; die Anfrage an das Wiki selbst gibt nach dem **Zeitlimit je Anfrage** der Einstellungen auf (5 bis 120 Sekunden).
 
@@ -110,7 +109,7 @@ $ obsidian wikijs-maintainer:plan format=json
 ```
 
 - **Kein Servertext, keine Geheimnisse:** Antworten tragen nie den API-Schlüssel oder die Wiki-URL. Scheitert das Wiki, ist die Meldung die eigene des Plugins (Schlüssel abgelehnt, keine Antwort, GraphQL-Fehler, HTTP-Status); den Wortlaut des Wikis zeigt nur die App.
-- **Die lesenden Befehle schreiben nichts,** weder im Vault noch im Wiki; ihr `paths` ist deshalb immer leer. `push` nennt die geschriebene Snapshot-Datei. Ist gerade erst ein **Snapshot-Ordner** gesetzt worden, lesen die Befehle die Snapshots aus dem Plugin-Ordner und überlassen das einmalige Kopieren in den neuen Ordner der App.
+- **Geschrieben wird nichts,** weder im Vault noch im Wiki; `paths` ist deshalb immer leer. Ist gerade erst ein **Snapshot-Ordner** gesetzt worden, lesen die Befehle die Snapshots aus dem Plugin-Ordner und überlassen das einmalige Kopieren in den neuen Ordner der App.
 
 ## Funktionsweise
 

@@ -23,7 +23,6 @@ All notable changes to this plugin. Format: [Keep a Changelog](https://keepachan
 ### Added
 
 - The help row in the settings has a new button, “Request a feature”.
-- The command line has `wikijs-maintainer:push` for one note; it writes only with `overwrite`, and conflicts stay in the app.
 
 ### Changed
 
