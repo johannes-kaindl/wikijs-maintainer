@@ -105,6 +105,7 @@ const PUNKTE = [
   "23. Drift in der Oberfläche: Push nach fremder Änderung überschreibt das Wiki nicht ungefragt",
   "24. Basis-URL mit Leerzeichen am Rand: Verbindung steht, nach dem Neuladen ist sie getrimmt",
   "25. Echtes Speichern: der API-Schlüssel steht nicht in data.json",
+  "26. Entfernen einer im Wiki geänderten Seite: Dialog sagt es, Behalten ist Hauptknopf, das Wiki bleibt unberührt",
 ] as const;
 
 const bilanz = createBilanz({ punkte: PUNKTE });
@@ -1319,6 +1320,44 @@ async function main(): Promise<void> {
         const inhalt = await wikiText(`${PREFIX}-drift`);
         record(punkt, (inhalt ?? "").includes("Fremde Fassung"), `Dialog „${dialog}“ · Meldung „${meldung.slice(0, 120)}“ · Wiki behält die fremde Fassung: ${(inhalt ?? "").includes("Fremde Fassung")}`);
         if (dialog) await schliesseDialog(cdp);
+      }
+    }
+    // --- 26. Entfernen einer fremd geänderten Seite ---------------------------
+    {
+      const punkt = PUNKTE.find((n) => n.startsWith("26."))!;
+      const pfad = notePath("entfernt");
+      const slug = `${PREFIX}-entfernt`;
+      await schreibeNotiz(pfad, "# Entfernt\n\nErste Fassung.\n");
+      await fuehreCommandAus(cdp, pfad, `${PLUGIN_ID}:push-current-note`);
+      const seite = await wiki.find(slug);
+      if (!seite) bilanz.unmeasured(punkt, "Erster Push hat die Seite nicht angelegt.");
+      else {
+        await wiki.setForeignContent(seite.id, "Entfernt", "Fremde Fassung aus dem Wiki.\n");
+        const dialog = await cdp.evaluate<{ text: string; cta: string } | null>(`
+          await app.vault.delete(app.vault.getAbstractFileByPath(${JSON.stringify(pfad)}));
+          app.commands.executeCommandById(${JSON.stringify(`${PLUGIN_ID}:push-all-changes`)});
+          const knopf = (m, re) => [...m.querySelectorAll("button")].find((b) => re.test((b.textContent || "").trim()));
+          for (let i = 0; i < 600; i++) {
+            await new Promise((r) => setTimeout(r, 150));
+            const m = document.querySelector(".modal-container");
+            if (!m) continue;
+            const text = m.textContent || "";
+            // Vor dem Entfernen-Dialog können die Rückfrage, andere Konflikte und andere entfernte Notizen kommen: nichts davon schreibt.
+            const weg = /push \\d+ page/i.test(text) ? /^push$/i : /^conflict/i.test(m.querySelector(".modal-title")?.textContent ?? "") ? /^cancel$/i : text.includes(${JSON.stringify(slug)}) ? null : /^keep$/i;
+            if (weg) { knopf(m, weg)?.click(); await new Promise((r) => setTimeout(r, 400)); continue; }
+            const cta = m.querySelector(".mod-cta");
+            const antwort = { text, cta: cta?.textContent ?? "" };
+            knopf(m, /^keep$/i)?.click();
+            await new Promise((r) => setTimeout(r, 1000));
+            return antwort;
+          }
+          return null;
+        `, { timeoutMs: 120_000 });
+        const inhalt = await wikiText(slug);
+        const danach = await wiki.find(slug);
+        record(punkt, dialog !== null && /changed in the wiki/i.test(dialog.text) && dialog.cta === "Keep" && (inhalt ?? "").includes("Fremde Fassung") && danach?.isPublished !== false,
+          dialog === null ? "Entfernen-Dialog erschien nicht" : `Hauptknopf „${dialog.cta}“ · Hinweis: ${/changed in the wiki/i.test(dialog.text)} · Wiki behält die fremde Fassung: ${(inhalt ?? "").includes("Fremde Fassung")}`);
+        await schliesseDialog(cdp);
       }
     }
     // --- 24./25. Echtes Speichern (ohne die Sperren des Laufs) ---------------
