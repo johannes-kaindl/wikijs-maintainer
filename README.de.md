@@ -130,6 +130,7 @@ $ obsidian wikijs-maintainer:plan format=json
 
 ## Grenzen dieses MVP
 
+- **Am Handy und Tablet kann eine Weiterleitung den API-Schlüssel mitnehmen.** Dort folgt Obsidian Weiterleitungen selbst und gibt den Schlüssel weiter, auch an einen anderen Server. Trag deshalb als **Wiki-URL** die endgültige Adresse deines Wikis ein, die nicht weiterleitet. Am Desktop folgt das Plugin Weiterleitungen selbst und lässt den Schlüssel weg, wenn das Ziel ein anderer Server ist.
 - **Nur Text.** Bilder und Anhänge werden nicht mitgesynct — für eine spätere Version geplant (Asset-Upload + Pfad-Umschreibung).
 - **Kein Merge.** Widersprüchliche Änderungen werden nie automatisch zusammengeführt; du löst sie immer von Hand über den Konflikt-Dialog. Ein echter Drei-Wege-Merge auf Basis der vorhandenen Snapshots ist für eine spätere Version geplant.
 - **Kein automatischer Weg aus einem Konflikt heraus.** Solange eine Seite sowohl lokal als auch im Wiki geändert ist, gibt es keinen Knopf, der die Wiki-Fassung in den Vault holt — ein Konflikt-Eintrag ist nicht pull-fähig (nur „Neu im Wiki" und „Im Wiki geändert" sind es). „Wiki behalten" im Konflikt-Dialog bricht nur den Push ab; es schreibt nichts. Wer den Wiki-Text will, kopiert ihn aus dem Diff im Dialog oder gleicht die lokale Notiz von Hand an — sobald sie übereinstimmt, ist es kein Konflikt mehr.

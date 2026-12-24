@@ -129,6 +129,7 @@ $ obsidian wikijs-maintainer:plan format=json
 
 ## Limits of this MVP
 
+- **On a phone or tablet, a redirect can take the API key along.** There Obsidian follows redirects itself and passes the key on, even to another server. Enter the final address of your wiki as **Wiki URL**, one that does not redirect. On desktop the plugin follows redirects itself and leaves the key out when the target is another server.
 - **Text only.** Images and other attachments are not synced — they are planned for a later version (asset upload + path rewriting).
 - **No merge.** Conflicting changes are never combined automatically; you always resolve them by hand through the conflict dialog. A real three-way merge on top of the existing snapshots is planned for a later version.
 - **No automatic pull out of a conflict.** As long as a page is both changed locally and changed on the wiki, the plugin gives you no button that fetches the wiki version into your vault — a conflicting entry is not pull-able (only "new on wiki" and "changed on wiki" states are). "Keep remote" in the conflict dialog only stops the push; it does not write anything. If you want the wiki's version, copy it out of the diff shown in the conflict dialog, or edit your local note by hand until it matches — once it does, the entry stops being a conflict.
