@@ -1235,6 +1235,8 @@ async function main(): Promise<void> {
       `Zeilen ${seite.soll.length - seite.fehlen.length}/${seite.soll.length}${seite.fehlen.length ? ` (fehlt: ${seite.fehlen.join(", ")})` : ""} · maskierte Felder ${seite.maskiert} · `
         + `data.json locale „${seite.gespeichert}“, zurückgestellt ${seite.zurueck ? "ja" : "nein"} · Meldung: „${seite.meldung.slice(0, 90)}“`,
     );
+    // Die Einstellungen sind ab 1.16 ein eigenes Fenster: bleiben sie offen, gehen alle späteren Dialoge dort auf.
+    await schliesseEinstellungen(cdp);
     // --- 18. Der Zugang des Laufs liegt nirgends auf der Platte ----------------
     const punkt18 = "18. Der Zugang des Laufs steht weder in data.json noch im Vault noch im Schlüsselbund der Instanz";
     if (!zugang) {
@@ -1336,13 +1338,13 @@ async function main(): Promise<void> {
         const lauf = await cdp.evaluate<{ dialog: { text: string; cta: string } | null; gesehen: string[]; meldungen: string[] }>(`
           document.querySelectorAll(".notice").forEach((n) => n.remove());
           const gesehen = [];
-          const meldungen = () => [...document.querySelectorAll(".notice")].map((n) => (n.textContent || "").trim());
+          const meldungen = () => [...new Set([document, activeDocument])].flatMap((d) => [...d.querySelectorAll(".notice")]).map((n) => (n.textContent || "").trim());
           await app.vault.delete(app.vault.getAbstractFileByPath(${JSON.stringify(pfad)}));
           app.commands.executeCommandById(${JSON.stringify(`${PLUGIN_ID}:push-all-changes`)});
           const knopf = (m, re) => [...m.querySelectorAll("button")].find((b) => re.test((b.textContent || "").trim()));
           for (let i = 0; i < 600; i++) {
             await new Promise((r) => setTimeout(r, 150));
-            const m = document.querySelector(".modal-container");
+            const m = activeDocument.querySelector(".modal-container") ?? document.querySelector(".modal-container");
             // Die Schlussmeldung ohne Dialog heißt: "push all" ist fertig, gefragt wurde nicht.
             if (!m) { if (meldungen().some((t) => /^push done|^push fertig/i.test(t))) break; continue; }
             const text = m.textContent || "";
