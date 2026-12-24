@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.161.1, src/apps/wikijs-maintainer/obsidian/conflict-modal.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.164.6, src/apps/wikijs-maintainer/obsidian/conflict-modal.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Konflikt-Dialog: zeigt den Zeilen-Diff zwischen der zuletzt gepushten Fassung und
 // dem, was jetzt im Wiki steht, und laesst den Nutzer entscheiden. Bewusst KEIN
 // Merge — der kommt in V3; hier gilt "sehen, dann entscheiden".
@@ -14,7 +14,7 @@ import { askChoice } from "../../../kit-obsidian/choice-modal";
 export type ConflictChoice = "local" | "remote" | "cancel";
 
 /** Esc, Klick daneben und Schliessen liefern in `askChoice` `null`; hier heisst das „cancel“ — nichts wird geschrieben. */
-export async function askConflict(app: App, opts: { wikiPath: string; localText: string; remoteText: string }): Promise<ConflictChoice> {
+export async function askConflict(app: App, opts: { wikiPath: string; localText: string; remoteText: string; differs: string[] }): Promise<ConflictChoice> {
   const choice = await askChoice<ConflictChoice>(app, {
     title: t("conflict.title", opts.wikiPath),
     cancelLabel: t("conflict.cancel"),
@@ -23,6 +23,7 @@ export async function askConflict(app: App, opts: { wikiPath: string; localText:
       { value: "remote", label: t("conflict.keepRemote") },
     ],
     render: (contentEl) => {
+      if (opts.differs.length > 0) contentEl.createEl("p", { text: t("conflict.properties", opts.differs.map((key) => t(`property.${key}`)).join(", ")) });
       const diffEl = contentEl.createDiv({ cls: "wikijs-diff" });
       for (const line of diffLines(opts.remoteText, opts.localText)) {
         diffEl.createDiv({ cls: `wikijs-diff-line wikijs-diff-${line.kind}`, text: line.text === "" ? " " : line.text });

@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.161.1, src/obsidian/wikijs-client.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.164.6, src/obsidian/wikijs-client.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /**
  * wikijs-client — GraphQL-Client für Wiki.js 2.x über `requestUrl` (Seiten listen, lesen, anlegen, ändern, verschieben, depublizieren, löschen).
  * `requestUrl` kennt weder Timeout noch Abbruch, deshalb läuft jeder Aufruf durch `requestWithTimeout` (Frist, Fehler als Wert, auch ein

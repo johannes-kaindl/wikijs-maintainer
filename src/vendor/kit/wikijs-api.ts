@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.161.1, src/pure/wikijs-api.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.164.6, src/pure/wikijs-api.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /**
  * wikijs-api — GraphQL-Dokumente und Seitentypen für Wiki.js 2.x (Client: `obsidian/wikijs-client`). Aus der App `wikijs-maintainer`.
  * Gegen eine laufende Instanz gemessen; die Doku-Fassung der API ist nicht die Quelle der Wahrheit.

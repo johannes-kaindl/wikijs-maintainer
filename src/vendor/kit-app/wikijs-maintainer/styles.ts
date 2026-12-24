@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.161.1, src/apps/wikijs-maintainer/styles.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.164.6, src/apps/wikijs-maintainer/styles.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /** Styles der App Wiki.js Maintainer; das Plugin trägt sie als `styles.css` (Kopie dieser Konstante, Store-Artefakt), danach die Konstanten der Kit-Bausteine der Einstellungsseite: `SETTINGS_OVERVIEW_CSS` (`settings-overview`), `SETTING_STATUS_CSS` (`setting-status`: Geheimnis-Zeile, Verbindungstest) und `STATUS_INDICATOR_CSS` (`status-indicator`). Nur Theme-Variablen (UI-STANDARD). */
 export const WIKIJS_MAINTAINER_CSS = `/* Wiki.js Maintainer — nur Theme-CSS-Variablen, keine festen Farben (UI-STANDARD.md). */
 
@@ -83,8 +83,12 @@ export const WIKIJS_MAINTAINER_CSS = `/* Wiki.js Maintainer — nur Theme-CSS-Va
 
 /* Vorschau und Status in den Einstellungen (Kit: SETTING_STATUS_CSS, src/obsidian/setting-status.ts) */
 .okit-setting-status-host { flex-wrap: wrap; }
-.okit-setting-status-host > .setting-item-info { flex: 1 1 0; }
+.okit-setting-status-host > .setting-item-info { flex: 1 1 12em; }
+.okit-setting-status-host > .setting-item-control { flex: 0 1 auto; margin-inline-start: auto; }
 .okit-setting-status { flex: 1 1 100%; display: flex; flex-direction: column; gap: var(--size-4-1); margin-top: var(--size-4-1); }
 .okit-setting-status:empty { display: none; }
 .okit-setting-status .okit-status-label { overflow-wrap: anywhere; }
+/* Kit: MODAL_TITLE_CSS (src/obsidian/confirm.ts). */
+body:not(.is-phone) .okit-titled-modal .modal-title { padding-inline-end: var(--size-4-8); }
+body.is-phone .okit-titled-modal .modal-title { padding-inline: var(--size-4-16); white-space: normal; text-overflow: clip; overflow-wrap: anywhere; }
 `;

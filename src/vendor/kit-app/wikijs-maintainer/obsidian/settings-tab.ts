@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.161.1, src/apps/wikijs-maintainer/obsidian/settings-tab.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.164.6, src/apps/wikijs-maintainer/obsidian/settings-tab.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Die Einstellungsseite ist deklarativ (`getSettingDefinitions()`, Floor 1.15.1): der Host zeichnet
 // daraus und fuehrt die Zeilen in seiner Settings-Suche. Ein eigenes `display()` gibt es nicht.
 // Die Seite baut die Kit-Uebersicht aus den Bereichen von `areas()` (Einstellungs-Angleichung Runde 2): unter 20 Zeilen
@@ -13,13 +13,13 @@ import { secretSettingDefinition } from "../../../kit-obsidian/secret-setting";
 import { installSettingsOverviewRefresh, settingsOverviewDefinitions, type SettingsArea } from "../../../kit-obsidian/settings-overview";
 import { shortcutTimeoutDefinition } from "../../../kit-obsidian/shortcut-settings";
 import {
-  API_KEY_SECRET_ID,
   DEFAULT_SETTINGS,
   TIMEOUT_SEC_MAX,
   TIMEOUT_SEC_MIN,
   type WikijsSettings,
 } from "../core/settings-types";
 import type { WikijsController } from "./controller";
+import { apiKeyIdFor } from "./controller";
 import { describeError } from "./describe-outcome";
 
 /** Schluessel, deren Aenderung ein frueheres Testergebnis veraltet (Adresse, Zugang, Sprache der Probe). */
@@ -101,16 +101,25 @@ export class WikijsSettingsTab extends PluginSettingTab {
           // K3: Geheimnis-Zeile aus dem Kit. Der Schluesselbund ist die Ablage (Floor 1.15.1: immer da); `data.json` bekommt den Wert nie (`saveSettings` des Controllers).
           secretSettingDefinition({
             name: t("settings.key"),
-            desc: t("settings.key.desc"),
+            desc: this.ctl.keyInFile ? `${t("settings.key.desc")} ${t("settings.key.inFile")}` : t("settings.key.desc"),
             // Sprachfreie Suchbegriffe: ein maskiertes Feld ist nur ueber die Beschriftung zu finden, und die haengt an der UI-Sprache.
             aliases: ["api key", "api-key", "apikey", "token", "bearer", "schluessel", "schlüssel"],
             store: secretStorageAvailable(this.app) ? obsidianSecretStore(this.app) : null,
-            id: API_KEY_SECRET_ID,
+            id: apiKeyIdFor(this.ctl.settings),
             value: () => this.ctl.settings.apiKey,
             onChange: async (value) => {
               this.ctl.settings.apiKey = value;
+              // Leer heißt bewusst geleert: die Marke wandert per Sync, ein anderes Gerät holt seinen Klartext-Altwert dann nicht zurück.
+              this.ctl.settings.apiKeyCleared = value === "";
+              // Neu getippt: der Wert gehört der festen Kennung, die alte wird nicht mehr zurückgeholt.
+              this.ctl.settings.apiKeySecretId = apiKeyIdFor(this.ctl.settings);
+              this.ctl.settings.apiKeyPreviousSecretId = "";
               this.connection.reset();
               await this.ctl.saveSettings();
+            },
+            onClearFailed: async () => {
+              this.connection.reset();
+              await this.ctl.clearApiKey();
             },
             lang: this.lang(),
           }),

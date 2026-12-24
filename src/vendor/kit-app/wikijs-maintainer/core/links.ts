@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.161.1, src/apps/wikijs-maintainer/core/links.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.164.6, src/apps/wikijs-maintainer/core/links.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // [[Wikilink]]-Umschreibung. Der Wiki-Leser hat den Vault nicht — ein Link auf eine
 // nicht veroeffentlichte Notiz muss deshalb verschwinden statt ins Leere zu zeigen;
 // er wird auf seinen Anzeigetext reduziert und im Sync-Report gezaehlt (Spec § 3).

@@ -1,23 +1,22 @@
-// vendored from obsidian-kit@0.161.1, src/apps/wikijs-maintainer/obsidian/cli.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
-/** Die Befehle des Plugins am Obsidian-CLI (Vertrag: code-kit `cli-contract`, Anmeldung: obsidian-kit `cli-actions`). Alle Aktionen lesen nur: Der Plan
+// vendored from obsidian-kit@0.164.6, src/apps/wikijs-maintainer/obsidian/cli.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+/** Die Befehle des Plugins am Obsidian-CLI (Vertrag: code-kit `cli-contract`, Anmeldung: obsidian-kit `cli-actions`). Geschrieben wird nur von `push` (eine Seite je Aufruf, mit
+ *  `overwrite`; was die Oberfläche erst fragt, bleibt dort). Die übrigen Aktionen lesen nur: Der Plan
  *  kommt aus demselben `SyncService.buildPlan` wie in der Status-Ansicht (hier ohne jeden Schreibzugriff), die Importvorschau aus demselben
- *  `previewImport` wie im Befehl, die Verbindungsprobe aus demselben `probeConnection` wie im Knopf. Geschrieben wird nur in der Oberfläche. Die Texte
+ *  `previewImport` wie im Befehl, die Verbindungsprobe aus demselben `probeConnection` wie im Knopf, `push` aus demselben `planPush`/`writePush` wie der Befehl. Die Texte
  *  sind Englisch und laufen nicht über die Sprachtexte des Plugins; Meldungen des Wikis oder des Netzwerk-Stacks gehen nie hinaus (`cliSealed`, `wikiFailure`). */
 import type { Plugin } from "obsidian";
-import { registerCliActions, type CliAction, type CliCall, type CliRegistration } from "../../../kit-obsidian/cli-actions";
+import { cliTargetNote, registerCliActions, type CliAction, type CliCall, type CliRegistration } from "../../../kit-obsidian/cli-actions";
 import { realClock } from "../../../kit-obsidian/clock";
-import { CliActionError, cliCount, cliSealed, cliNumberParam, cliStateText, type CliOutcome, type CliParamSpec } from "../../../kit/cli-contract";
-import { withTimeout } from "../../../kit/timeout";
+import { CliActionError, cliCount, cliLimit, cliSealed, cliStateText, cliWithDeadline, type CliOutcome, type CliParamSpec } from "../../../kit/cli-contract";
 import type { SyncEntry, SyncState } from "../core/sync-plan";
+import { effectiveWikiPath } from "../core/paths";
 import { WikiError } from "../../../kit-obsidian/wikijs-client";
 import type { WikijsController } from "./controller";
-import type { BuiltPlan, SyncService } from "./sync-service";
+import type { BuiltPlan, PushOutcome, PushWrite, SyncService } from "./sync-service";
 
-/** Frist eines Aufrufs. Die Anfrage an das Wiki hat darunter ihre eigene (Einstellung, 5 bis 120 s); diese deckt auch das Lesen im Vault. */
-export const CLI_DEADLINE_MS = 240_000;
 
 const DEFAULT_LIMIT = 50;
-const LIMIT: CliParamSpec = { name: "limit", value: "<n>", description: `At most this many entries per list (default ${DEFAULT_LIMIT}).` };
+const LIMIT = cliLimit("entries per list", { fallback: DEFAULT_LIMIT });
 const INCLUDE_UNCHANGED: CliParamSpec = { name: "include-unchanged", description: "Also list the pages that are in step." };
 
 /** Als `Record` über die Union: ein neuer Zustand bricht den Typecheck, statt in der Zählung zu fehlen. Die Reihenfolge ist die der Zusammenfassung. */
@@ -36,8 +35,6 @@ const STATE_TEXT: Record<SyncState, string> = {
 };
 const STATES = Object.keys(STATE_TEXT) as SyncState[];
 
-
-const limitOf = (values: Readonly<Record<string, string>>): number => cliNumberParam(values, "limit", { fallback: DEFAULT_LIMIT, min: 1, whole: true });
 
 function requireConfigured(host: WikijsController): void {
   if (host.hasCredentials()) return;
@@ -63,9 +60,7 @@ async function askWiki<T>(host: WikijsController, work: () => Promise<T>): Promi
   requireConfigured(host);
   const timeoutSec = host.settings.timeoutSec;
   return cliSealed(async () => {
-    const raced = await withTimeout(work(), CLI_DEADLINE_MS, realClock);
-    if (raced.timedOut) throw new CliActionError("failed", `no result within ${CLI_DEADLINE_MS / 1000} s`, "Open the sync status view in the app.");
-    return raced.value;
+    return cliWithDeadline(() => work(), { what: "asking the wiki", timers: realClock, hint: "Open the sync status view in the app." });
   }, "the answer of the wiki or a file of the vault could not be processed", OWN_HINT, { onForeign: (err) => wikiFailure(err, timeoutSec) });
 }
 
@@ -115,7 +110,7 @@ function itemLine(i: PlanItem): string {
 const more = (total: number, shown: number, limit: number, what: string): string[] => (total > shown ? [`${total - shown} more ${what} not shown (limit=${limit})`] : []);
 
 async function planAction(host: WikijsController, call: CliCall): Promise<CliOutcome> {
-  const limit = limitOf(call.values);
+  const limit = LIMIT.read(call.values);
   const all = call.flags["include-unchanged"] === true;
   const { plan } = await readPlan(host);
   const counts = Object.fromEntries(STATES.map((s) => [s, plan.entries.filter((e) => e.state === s).length])) as Record<SyncState, number>;
@@ -150,7 +145,7 @@ async function planAction(host: WikijsController, call: CliCall): Promise<CliOut
 }
 
 async function importPreview(host: WikijsController, call: CliCall): Promise<CliOutcome> {
-  const limit = limitOf(call.values);
+  const limit = LIMIT.read(call.values);
   const { service, plan } = await readPlan(host);
   const preview = service.previewImport(plan);
   const noteOf = new Map(plan.entries.map((e) => [e.wikiPath, e.local?.vaultPath]));
@@ -176,6 +171,70 @@ async function importPreview(host: WikijsController, call: CliCall): Promise<Cli
   };
 }
 
+type Blocked = Extract<PushOutcome, { kind: "blocked" }>;
+
+const BLOCKED_TEXT: Record<Blocked["reason"], string> = {
+  drift: "the page changed in the wiki since the last sync",
+  occupied: "a note and a page lie under one path without a snapshot",
+  collision: "several notes claim this wiki path",
+  "no-local": "there is no note for this page",
+  "remote-deleted": "the page is gone in the wiki",
+  incomplete: "the plan entry is incomplete",
+  "missing-fields": "required fields are missing in the note",
+};
+
+const needsApp = (): CliActionError => new CliActionError("needs-review", "the page changed in the wiki or both sides changed", "Push it in the app, where the difference is shown.");
+
+function blocked(outcome: Blocked): CliActionError {
+  if (outcome.reason === "drift") return needsApp();
+  const fields = outcome.reason === "missing-fields" ? `: ${outcome.fields.join(", ")}` : "";
+  return new CliActionError("refused", `${BLOCKED_TEXT[outcome.reason]}${fields}`, "The sync status view in the app shows the details.");
+}
+
+const WOULD: Record<PushWrite["op"], string> = { create: "create the page", update: "update the page", move: "move the page" };
+const DID: Record<PushWrite["op"], string> = { create: "Created the page", update: "Updated the page", move: "Moved the page" };
+
+/** Eine Seite schieben: derselbe Plan- und Schreibschritt wie der Befehl in der App. `write: false` (Vorschau) schreibt nichts. Die CLI fragt nie:
+ *  Konflikt und Drift bleiben in der Oberfläche. */
+async function push(host: WikijsController, call: CliCall, write: boolean): Promise<CliOutcome> {
+  const note = cliTargetNote(call);
+  // Läuft die CLI-Frist ab, ist die Antwort schon draußen: danach wird nichts mehr geschrieben.
+  const answered = new AbortController();
+  const work = async (): Promise<CliOutcome> => {
+    const service = host.buildService();
+    const wikiPath = effectiveWikiPath(note.path, host.settings.syncRoot, await call.app.vault.cachedRead(note));
+    if (wikiPath === null) throw new CliActionError("refused", `the note is outside the sync folder "${host.settings.syncRoot}"`, "Name a note inside the sync folder.");
+    const plan = await service.buildPlan({ readOnly: !write });
+    const entry = plan.entries.find((e) => e.wikiPath === wikiPath);
+    const meta = plan.meta.get(wikiPath);
+    if (entry === undefined || meta === undefined) throw new CliActionError("refused", "the note is not a synced page", "The sync status view in the app lists the synced pages.");
+    const step = await service.planPush(entry, meta, plan.collisions);
+    const data = { ...scopeOf(host), wiki_path: wikiPath, vault_path: note.path };
+    if (step.kind === "choose") throw needsApp();
+    if (step.kind === "done") {
+      if (step.outcome.kind === "blocked") throw blocked(step.outcome);
+      return { summary: `Nothing to push: ${wikiPath} is in step.`, effect: "unchanged", data };
+    }
+    const op = step.write.op;
+    if (write) {
+      if (answered.signal.aborted) throw new CliActionError("failed", "the time limit of the command passed before the write", "Run it again.");
+      const outcome = await service.writePush(entry, meta, step.write);
+      if (outcome.kind === "blocked") throw blocked(outcome);
+    }
+    return {
+      summary: write ? `${DID[op]} ${wikiPath} from ${note.path}.` : `A push of ${note.path} would ${WOULD[op]} ${wikiPath}.`,
+      effect: op === "create" ? "created" : "changed",
+      paths: [host.snapshotPath(wikiPath)],
+      data: { ...data, operation: op },
+    };
+  };
+  try {
+    return await askWiki(host, work);
+  } finally {
+    answered.abort();
+  }
+}
+
 async function testConnection(host: WikijsController): Promise<CliOutcome> {
   const pages = await askWiki(host, () => host.probeConnection());
   return { summary: `Connected: ${cliCount(pages, "page")} in wiki locale "${host.settings.locale}".`, effect: "none", data: { locale: host.settings.locale, pages } };
@@ -189,14 +248,14 @@ export function wikijsCliActions(host: WikijsController): CliAction[] {
       name: "plan",
       description: `Compare the notes in the sync folder of the settings with the pages of the wiki and list per page what a push or pull would do. ${ASKS}`,
       writes: false,
-      params: [INCLUDE_UNCHANGED, LIMIT],
+      params: [INCLUDE_UNCHANGED, LIMIT.param],
       run: (call) => planAction(host, call),
     },
     {
       name: "import-preview",
       description: `List what the import of existing wiki pages into the sync folder would create and which notes already lie on a page. The import itself stays in the app. ${ASKS}`,
       writes: false,
-      params: [LIMIT],
+      params: [LIMIT.param],
       run: (call) => importPreview(host, call),
     },
     {
@@ -204,6 +263,17 @@ export function wikijsCliActions(host: WikijsController): CliAction[] {
       description: `Check URL, API key and reachability of the wiki and count its pages in the configured locale. ${ASKS}`,
       writes: false,
       run: () => testConnection(host),
+    },
+    {
+      name: "push",
+      description: "Push one note of the sync folder to the wiki: create, update or move its page and save the snapshot of the synced state. Sends the stored API key to the configured wiki. Without overwrite (or with dry-run) it only says what it would do. A page that changed in the wiki, or a conflict, stays in the app (needs-review). Waits up to 240 s.",
+      writes: true,
+      dryRun: true,
+      confirm: "overwrite",
+      scope: ["path", "file"],
+      writesTo: { description: "the page in the wiki, and the snapshot file of that page in the snapshot folder of the settings", state: "snapshot_folder" },
+      preview: (call) => push(host, call, false),
+      run: (call) => push(host, call, true),
     },
   ];
 }

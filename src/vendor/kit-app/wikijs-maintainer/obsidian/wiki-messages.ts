@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.161.1, src/apps/wikijs-maintainer/obsidian/wiki-messages.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.164.6, src/apps/wikijs-maintainer/obsidian/wiki-messages.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import type { WikiAction, WikiClientMessages } from "../../../kit-obsidian/wikijs-client";
 
 const ACTION: Record<WikiAction, string> = { create: "Anlegen", update: "Aktualisieren", unpublish: "Depublizieren", move: "Verschieben", delete: "Loeschen" };

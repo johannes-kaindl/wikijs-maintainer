@@ -1,11 +1,11 @@
 {
   "source": "obsidian-kit",
-  "version": "0.161.1",
-  "sha": "5adadc3",
+  "version": "0.164.6",
+  "sha": "3b5be3f",
   "code_kit_version": "0.131.1",
   "vendored": "frontmatter.ts, vault-path.ts, block-writer.ts, insecure-hosts.ts, note-edit.ts, output-target.ts, shared-settings.ts, wikijs-api.ts, filename-sanitizer-source.ts",
   "note": "Verbatim snapshot aus ZWEI Quellen (obsidian-kit + code-kit); welche Datei woher stammt, sagt ihr eigener Kopf. Never hand-edit. Pins in tools/kit-sync.json, re-vendor via tools/sync-kit.sh (zentrales kit-sync im Dach). kit-obsidian/ und tests/vendor/kit/ siehe deren VENDOR.json.",
   "code_kit_sha": "b8a9e18",
-  "code_kit_vendored": "settings.ts, i18n.ts, timeout.ts, diff.ts, secrets.ts, slug.ts, secret-value.ts, rel-path.ts, split-list.ts, error-message.ts, ensure-dir.ts, settings_schema.ts, num.ts, fnv1a.ts, redact.ts, is-record.ts, fold-case.ts, regexp-escape.ts, cli-contract.ts, capabilities.ts, data-url.ts, fences.ts, filename-policy.ts, filename-template.ts, frontmatter-field.ts, iso-date.ts, list-summary.ts, reasoning.ts, sampling-profiles.ts, snapshot-store.ts, string-list.ts, think-splitter.ts, three-way-plan.ts, validate-input.ts, bytes-equal.ts, fence-body.ts, loopback.ts, text-window.ts",
+  "code_kit_vendored": "settings.ts, i18n.ts, timeout.ts, diff.ts, secrets.ts, slug.ts, secret-value.ts, rel-path.ts, split-list.ts, error-message.ts, ensure-dir.ts, settings_schema.ts, num.ts, fnv1a.ts, redact.ts, is-record.ts, fold-case.ts, regexp-escape.ts, cli-contract.ts, capabilities.ts, data-url.ts, fences.ts, filename-policy.ts, filename-template.ts, frontmatter-field.ts, iso-date.ts, list-summary.ts, reasoning.ts, sampling-profiles.ts, snapshot-store.ts, string-list.ts, think-splitter.ts, three-way-plan.ts, validate-input.ts, bytes-equal.ts, fence-body.ts, loopback.ts, text-window.ts, bytes-hex.ts, rotation.ts, sha256.ts",
   "license": "AGPL-3.0-or-later"
 }
