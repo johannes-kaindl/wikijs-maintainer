@@ -6,6 +6,7 @@ All notable changes to this plugin. Format: [Keep a Changelog](https://keepachan
 
 ### Fixed
 
+- Deleting or unpublishing a page now says first whether it was changed in the wiki since your last sync; if it changes while the dialog is open, nothing is written.
 - New pages get file names that follow the filename policy; the wiki title is kept in the note where the file name differs.
 - Legacy snapshots are also found when the configured folder uses decomposed (NFD) names.
 - If the keychain cannot store the API key later, it is no longer written into `data.json`; a key that was already there stays, and the settings say so.

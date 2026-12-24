@@ -10,8 +10,8 @@ Obsidian plugin that publishes and syncs notes from one folder of your vault to 
 
 ## Features
 
-- **Publish by moving.** Notes in one folder of your vault (default `_published`) become wiki pages; the folder structure maps 1:1 onto wiki paths. Moving a note in there *is* the decision to publish it.
-- **Never overwrites silently.** Before every write the plugin re-checks the page's remote timestamp. If it moved, you get a line diff and decide — the push does not proceed on its own.
+- **Publish by moving.** Notes in one folder of your vault (default `_published`) become wiki pages; the folder structure maps 1:1 onto wiki paths. Moving a note in there *is* the decision to publish it; nothing is sent until you push.
+- **Never overwrites silently.** Before every write the plugin re-checks the page's remote timestamp. If it moved, you get a line diff and decide — the push does not proceed on its own. Before deleting or unpublishing, the dialog tells you that the page was changed in the wiki.
 - **Two-way, as far as the MVP goes.** Pages changed or newly created in the wiki can be pulled into the vault.
 - **Obsidian markdown is translated on the way out.** Wikilinks become wiki links, callouts become Wiki.js blockquote classes; links to unpublished notes are defused to plain text instead of pointing nowhere, and counted in the sync report.
 - **Removing a note asks first**, and defaults to unpublishing (reversible) rather than deleting.

@@ -115,6 +115,7 @@ $ obsidian wikijs-maintainer:plan format=json
 ## Funktionsweise
 
 - **Ein Vault-Ordner gehört zu einem Wiki**, 1:1 über den Pfad. Kein Profil-Konzept.
+- **Vor dem Löschen und Depublizieren** sagt der Dialog, ob die Seite seit dem letzten Abgleich im Wiki geändert wurde; ändert sie sich, während der Dialog offen ist, wird nichts geschrieben.
 - **Drift-Guard.** Vor jedem Schreiben wird der Zeitstempel der Wiki-Seite neu geholt. Weicht er ab — auch wenn die Seite zwischenzeitlich auf einen älteren Stand zurückgesetzt wurde — öffnet sich der **Konflikt-Dialog** mit einem Zeilen-Diff. Du wählst „Lokal behalten" (überschreiben), „Wiki behalten" (Push abbrechen, das Wiki bleibt unberührt — es wird dabei **nichts** geholt) oder „Abbrechen".
 
 <img src="https://raw.githubusercontent.com/johannes-kaindl/wikijs-maintainer/main/docs/images/conflict-modal.png" width="820" alt="Der Konflikt-Dialog: ein Zeilen-Diff zwischen Wiki- und lokaler Fassung, mit den Knöpfen Lokal behalten, Wiki behalten und Abbrechen">
