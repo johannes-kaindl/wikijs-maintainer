@@ -287,20 +287,28 @@ function dateienMit(ordner: string, geheimnis: string): string[] {
 }
 
 /** Bilder der Einstellungsseite (`--bilder <ordner>`): Desktop hell und dunkel, danach Mobil-Emulation hell und dunkel.
- *  Die Seite muss offen sein. Liefert die Verbindung zurück, weil `emulateMobile` Obsidian neu lädt. */
+ *  Liefert die Verbindung zurück, weil `emulateMobile` Obsidian neu lädt. */
 async function einstellungsBilder(cdp: Cdp, port: number, vault: string, ordner: string): Promise<Cdp> {
   mkdirSync(ordner, { recursive: true });
   const schemata = [["hell", "moonstone"], ["dunkel", "obsidian"]] as const;
   const stelle = async (c: Cdp, schema: string): Promise<void> => {
     await c.evaluate(`app.changeTheme(${JSON.stringify(schema)}); await new Promise((r) => setTimeout(r, 600)); return true;`);
   };
-  const fenster = (await attachTo("settings", port, vault)) ?? cdp;
+  // Öffnet die Seite selbst und wartet auf ihr Fenster: ohne es zeigte das Bild still das Hauptfenster.
+  await cdp.evaluate(`app.setting.open(); app.setting.openTabById(${JSON.stringify(PLUGIN_ID)}); return true;`);
+  let fenster: Cdp | null = null;
+  for (let i = 0; i < 40 && !fenster; i++) {
+    await new Promise((r) => setTimeout(r, 250));
+    fenster = await attachTo("settings", port, vault);
+  }
+  if (!fenster) throw new Error("Einstellungsfenster nicht gefunden: keine Einstellungsbilder.");
+  await new Promise((r) => setTimeout(r, 1200));
   // Schlüsselfeld ist maskiert; Wiki-URL ist die des Stubs.
   for (const [name, schema] of schemata) {
     await stelle(cdp, schema);
     writeFileSync(join(ordner, `settings-desktop-${name}.png`), await capture(fenster, undefined, 1, { sichtbarPruefen: false }));
   }
-  if (fenster !== cdp) fenster.close();
+  fenster.close();
   await schliesseEinstellungen(cdp);
   const anhaengen = async (): Promise<Cdp> => {
     const neu = await attachTo("workspace", port, vault);
