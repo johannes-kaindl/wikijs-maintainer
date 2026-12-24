@@ -523,6 +523,8 @@ async function main(): Promise<void> {
         app.secretStorage.setSecret = function (id, v) { if (id !== ${API_KEY_ID_EXPR}) return setze.call(this, id, v); };
         p.settings.baseUrl = ${JSON.stringify(zugang.baseUrl)};
         p.settings.apiKey = ${JSON.stringify(zugang.apiKey)};
+        // Ein frisches Wiki.js kennt nur „en“; die Vorgabe des Plugins ist „de“.
+        ${zugangUmgebung ? `p.settings.locale = ${JSON.stringify(process.env.WIKIJS_LOCALE ?? "en")};` : ""}
         return true;
       `).catch(() => {
         // Ohne die Renderer-Meldung: sie zitiert den Ausdruck und damit den Schlüssel.
