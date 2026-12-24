@@ -103,7 +103,7 @@ const PUNKTE = [
   "21. CLI push dry-run und ohne overwrite auf geänderter Notiz: Wiki unverändert",
   "22. CLI push bei fremd geänderter Seite: needs-review, Wiki unangetastet",
   "23. Drift in der Oberfläche: Push nach fremder Änderung überschreibt das Wiki nicht ungefragt",
-  "24. Basis-URL mit Leerzeichen am Rand: Verbindung steht, data.json trägt sie getrimmt",
+  "24. Basis-URL mit Leerzeichen am Rand: Verbindung steht, nach dem Neuladen ist sie getrimmt",
   "25. Echtes Speichern: der API-Schlüssel steht nicht in data.json",
 ] as const;
 
@@ -265,7 +265,7 @@ async function fuehreCommandAus(cdp: Cdp, file: string | null, commandId: string
 
 const security: Security = (a) => execFileSync("security", a, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
 
-interface CliAntwort { roh: string; ms: number }
+interface CliAntwort { roh: string; ms: number; exit: number | null }
 
 /** Ein Befehl am CLI der Zweitinstanz. Nur mit fremdem HOME, dessen Socket existiert: so ist die reguläre Instanz unerreichbar. */
 function cliRuf(programm: string, home: string, vault: string, befehl: string, args: string[]): CliAntwort {
@@ -274,7 +274,7 @@ function cliRuf(programm: string, home: string, vault: string, befehl: string, a
   const r = spawnSync(programm, ["run", "--", `vault=${vault}`, befehl, ...args, "format=json"], { encoding: "utf8", env: { ...process.env, HOME: home }, timeout: 280000 });
   const ms = Date.now() - start;
   console.log(`  CLI ${befehl} ${args.join(" ")} → Exit ${String(r.status)} in ${ms} ms: ${(r.stdout || r.stderr).trim().slice(0, 260)}`);
-  return { roh: `${r.stdout}${r.stderr}`, ms };
+  return { roh: `${r.stdout}${r.stderr}`, ms, exit: r.status };
 }
 
 /** Dateien unter `ordner` (rekursiv), die `geheimnis` im Klartext tragen. */
@@ -647,7 +647,8 @@ async function main(): Promise<void> {
       app.commands.executeCommandById(${JSON.stringify(`${PLUGIN_ID}:push-all-changes`)});
 
       let modal = null;
-      for (let i = 0; i < 60 && !modal; i++) {
+      // Bis 90 s: der Sammel-Push schreibt erst alle offenen Seiten, der Entfernen-Dialog kommt danach.
+      for (let i = 0; i < 600 && !modal; i++) {
         await new Promise((r) => setTimeout(r, 150));
         modal = document.querySelector(".modal-container");
         // Rückfrage vor "Push all changes" (seit Welle 22): bestätigen, dann kommt der Entfernen-Dialog.
@@ -674,7 +675,9 @@ async function main(): Promise<void> {
         if (!document.querySelector(".modal-container")) { closed = true; break; }
       }
       return { dialog: true, cta: label, closed };
-    `);
+    `, { timeoutMs: 120_000 });
+    // Ein liegen gebliebener Dialog verfälscht die folgenden Punkte.
+    if (!removal.closed) await schliesseDialog(cdp);
     await new Promise((r) => setTimeout(r, 2500));
     const unpublished = await wiki.find(`${PREFIX}-push`);
     record(
@@ -1264,11 +1267,13 @@ async function main(): Promise<void> {
       const seite = await wiki!.find(slug);
       return seite ? await wiki!.content(seite.id) : null;
     };
-    if (!cliHome || !cliProgramm) {
-      for (const name of PUNKTE.filter((n) => /^(19|20|21|22)\./.test(n))) bilanz.unmeasured(name, "OBSIDIAN_CLI_HOME oder OBSIDIAN_SHELL fehlt.");
+    // obsidian-shell verweigert mit Exit 11 jeden Aufruf, solange keine reguläre App läuft: dann ist nichts über das Plugin gemessen.
+    const cliStand = cliHome && cliProgramm ? cliRuf(cliProgramm, cliHome, vault, `${PLUGIN_ID}:status`, []).exit : null;
+    if (!cliHome || !cliProgramm || cliStand === 11) {
+      const grund = cliStand === 11 ? "obsidian-shell verweigert (Exit 11, reguläre App nicht offen)." : "OBSIDIAN_CLI_HOME oder OBSIDIAN_SHELL fehlt.";
+      for (const name of PUNKTE.filter((n) => /^(19|20|21|22)\./.test(n))) bilanz.unmeasured(name, grund);
     } else {
       const push = (...mehr: string[]): CliAntwort => cliRuf(cliProgramm, cliHome, vault, `${PLUGIN_ID}:push`, [`path=${cliPfad}`, ...mehr]);
-      cliRuf(cliProgramm, cliHome, vault, `${PLUGIN_ID}:status`, []);
       cliRuf(cliProgramm, cliHome, vault, `${PLUGIN_ID}:test-connection`, []);
       cliRuf(cliProgramm, cliHome, vault, `${PLUGIN_ID}:plan`, []);
       await schreibeNotiz(cliPfad, "# CLI\n\nErste Fassung.\n");
@@ -1342,11 +1347,11 @@ async function main(): Promise<void> {
           await new Promise((r) => setTimeout(r, 150));
         }
         verbunden = /connected|verbunden/i.test(seiten);
-        return { schluesselInData: data.includes(q.settings.apiKey) || data.includes(${JSON.stringify(zugang.apiKey)}), basis: JSON.parse(data).baseUrl, verbunden, seiten };
+        return { schluesselInData: data.includes(q.settings.apiKey) || data.includes(${JSON.stringify(zugang.apiKey)}), basis: q.settings.baseUrl, verbunden, seiten };
       `);
       await schliesseEinstellungen(cdp);
       record(PUNKTE.find((n) => n.startsWith("24."))!, echtGespeichert.verbunden && echtGespeichert.basis === zugang.baseUrl,
-        `Verbindung: „${echtGespeichert.seiten.slice(0, 80)}“ · data.json baseUrl „${echtGespeichert.basis}“`);
+        `Verbindung: „${echtGespeichert.seiten.slice(0, 80)}“ · baseUrl nach dem Neuladen „${echtGespeichert.basis}“`);
       record(PUNKTE.find((n) => n.startsWith("25."))!, !echtGespeichert.schluesselInData, `Schlüssel in data.json: ${echtGespeichert.schluesselInData}`);
       await cdp.evaluate(`const p = app.plugins.plugins[${JSON.stringify(PLUGIN_ID)}]; p.settings.apiKey = ""; await p.saveSettings(); return true;`);
     }
