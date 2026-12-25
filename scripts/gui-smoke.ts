@@ -52,10 +52,9 @@
 // importiert, nicht vendored: sie ist plugin-neutral und lief zuvor byte-identisch in
 // sechs Repos. Fehlt das Dach (fremder Checkout), bricht esbuild beim Auflösen ab — das
 // ist die gewollte Meldung. Was ihr fehlt, wird DORT ergänzt, nicht hier nachgebaut.
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { cwd } from "node:process";
 import { Cdp, attachTo, beimAbbruch, bereiteInstanzVor, clearNotices, istAbgebrochen, ladePluginNeu, pollUntil, requireVisible, schliesseDialog, schliesseEinstellungen } from "../../../tools/obsidian-cdp/cdp.js";
@@ -98,14 +97,12 @@ const PUNKTE = [
   "16. Bestand übernehmen: Wiki-Seite wird zur Notiz mit Snapshot, im Wiki wird nichts geschrieben",
   "17. Einstellungsseite: alle Zeilen gezeichnet, Schlüssel maskiert, Eingabe wird gespeichert, „Verbindung testen“ antwortet",
   "18. Der Zugang des Laufs steht weder in data.json noch im Vault noch im Schlüsselbund der Instanz",
-  "19. CLI push ohne overwrite: abgelehnt, im Wiki entsteht nichts",
-  "20. CLI push mit overwrite: legt an und ändert die Seite",
-  "21. CLI push dry-run und ohne overwrite auf geänderter Notiz: Wiki unverändert",
-  "22. CLI push bei fremd geänderter Seite: needs-review, Wiki unangetastet",
   "23. Drift in der Oberfläche: Push nach fremder Änderung überschreibt das Wiki nicht ungefragt",
   "24. Basis-URL mit Leerzeichen am Rand: Verbindung steht, nach dem Neuladen ist sie getrimmt",
   "25. Echtes Speichern: der API-Schlüssel steht nicht in data.json",
   "26. Entfernen einer im Wiki geänderten Seite: Dialog sagt es, Behalten ist Hauptknopf, das Wiki bleibt unberührt",
+  "27. Titel im Wiki geändert, dann Pull und Push: der Push fragt, der Titel im Wiki bleibt",
+  "28. Notiz umbenannt und zugleich geändert: der Push nennt die alte Seite und legt ohne Ja keine zweite an",
 ] as const;
 
 const bilanz = createBilanz({ punkte: PUNKTE });
@@ -265,18 +262,6 @@ async function fuehreCommandAus(cdp: Cdp, file: string | null, commandId: string
 }
 
 const security: Security = (a) => execFileSync("security", a, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
-
-interface CliAntwort { roh: string; ms: number; exit: number | null }
-
-/** Ein Befehl am CLI der Zweitinstanz. Nur mit fremdem HOME, dessen Socket existiert: so ist die reguläre Instanz unerreichbar. */
-function cliRuf(programm: string, home: string, vault: string, befehl: string, args: string[]): CliAntwort {
-  if (home === homedir() || !existsSync(join(home, ".obsidian-cli.sock"))) throw new Error("Kein eigener CLI-Socket der Zweitinstanz.");
-  const start = Date.now();
-  const r = spawnSync(programm, ["run", "--", `vault=${vault}`, befehl, ...args, "format=json"], { encoding: "utf8", env: { ...process.env, HOME: home }, timeout: 280000 });
-  const ms = Date.now() - start;
-  console.log(`  CLI ${befehl} ${args.join(" ")} → Exit ${String(r.status)} in ${ms} ms: ${(r.stdout || r.stderr).trim().slice(0, 260)}`);
-  return { roh: `${r.stdout}${r.stderr}`, ms, exit: r.status };
-}
 
 /** Dateien unter `ordner` (rekursiv), die `geheimnis` im Klartext tragen. */
 function dateienMit(ordner: string, geheimnis: string): string[] {
@@ -1263,57 +1248,22 @@ async function main(): Promise<void> {
         `data.json: ${ablage.inData} · Schlüsselbund der Instanz: ${ablage.imBund} · Dateien im Vault mit dem Schlüssel: ${treffer.length}`);
     }
 
-    // --- 19.–22. Der CLI-Befehl push ------------------------------------------
-    const cliHome = process.env.OBSIDIAN_CLI_HOME;
-    const cliProgramm = process.env.OBSIDIAN_SHELL;
-    const cliPfad = notePath("cli");
-    const cliSlug = `${PREFIX}-cli`;
+    // --- Helfer der Punkte 23, 26, 27 und 28 (19 bis 22 prüften den CLI-Befehl push, der nicht mehr angemeldet ist) ---
     const schreibeNotiz = (pfad: string, body: string): Promise<boolean> => cdp.evaluate<boolean>(`
       const old = app.vault.getAbstractFileByPath(${JSON.stringify(pfad)});
       if (old) await app.vault.modify(old, ${JSON.stringify(body)}); else await app.vault.create(${JSON.stringify(pfad)}, ${JSON.stringify(body)});
       await new Promise((r) => setTimeout(r, 500));
       return true;
     `);
+    /** Der offene Dialog, im Hauptfenster oder im aktiven; leer, wenn keiner offen ist. */
+    const dialogText = (): Promise<{ titel: string; text: string }> => cdp.evaluate<{ titel: string; text: string }>(`
+      const m = activeDocument.querySelector(".modal-container") ?? document.querySelector(".modal-container");
+      return { titel: m?.querySelector(".modal-title")?.textContent ?? "", text: m?.textContent ?? "" };
+    `);
     const wikiText = async (slug: string): Promise<string | null> => {
       const seite = await wiki!.find(slug);
       return seite ? await wiki!.content(seite.id) : null;
     };
-    // obsidian-shell verweigert mit Exit 11 jeden Aufruf, solange keine reguläre App läuft: dann ist nichts über das Plugin gemessen.
-    const cliStand = cliHome && cliProgramm ? cliRuf(cliProgramm, cliHome, vault, `${PLUGIN_ID}:status`, []).exit : null;
-    if (!cliHome || !cliProgramm || cliStand === 11) {
-      const grund = cliStand === 11 ? "obsidian-shell verweigert (Exit 11, reguläre App nicht offen)." : "OBSIDIAN_CLI_HOME oder OBSIDIAN_SHELL fehlt.";
-      for (const name of PUNKTE.filter((n) => /^(19|20|21|22)\./.test(n))) bilanz.unmeasured(name, grund);
-    } else {
-      const push = (...mehr: string[]): CliAntwort => cliRuf(cliProgramm, cliHome, vault, `${PLUGIN_ID}:push`, [`path=${cliPfad}`, ...mehr]);
-      cliRuf(cliProgramm, cliHome, vault, `${PLUGIN_ID}:test-connection`, []);
-      cliRuf(cliProgramm, cliHome, vault, `${PLUGIN_ID}:plan`, []);
-      await schreibeNotiz(cliPfad, "# CLI\n\nErste Fassung.\n");
-      const ohne = push();
-      const nachOhne = await wikiText(cliSlug);
-      record(PUNKTE.find((n) => n.startsWith("19."))!, /refused/.test(ohne.roh) && nachOhne === null, `${ohne.ms} ms · Seite im Wiki: ${nachOhne === null ? "nein" : "ja"}`);
-      const anlegen = push("overwrite");
-      const nachAnlegen = await wikiText(cliSlug);
-      await schreibeNotiz(cliPfad, "# CLI\n\nZweite Fassung.\n");
-      const trocken = push("dry-run", "overwrite");
-      const ohne2 = push();
-      const nachTrocken = await wikiText(cliSlug);
-      record(PUNKTE.find((n) => n.startsWith("21."))!, /would update/.test(trocken.roh) && /refused/.test(ohne2.roh) && nachTrocken === nachAnlegen && nachTrocken !== null,
-        `dry-run ${trocken.ms} ms · ohne overwrite ${ohne2.ms} ms · Wiki unverändert: ${nachTrocken === nachAnlegen}`);
-      const aendern = push("overwrite");
-      const nachAendern = await wikiText(cliSlug);
-      record(PUNKTE.find((n) => n.startsWith("20."))!, (nachAnlegen ?? "").includes("Erste Fassung") && (nachAendern ?? "").includes("Zweite Fassung"),
-        `anlegen ${anlegen.ms} ms · ändern ${aendern.ms} ms · Inhalt folgt der Notiz: ${(nachAendern ?? "").includes("Zweite Fassung")}`);
-      const seite = await wiki.find(cliSlug);
-      if (!seite) bilanz.unmeasured(PUNKTE.find((n) => n.startsWith("22."))!, "Seite fehlt im Wiki.");
-      else {
-        await wiki.setForeignContent(seite.id, "CLI", "Fremde Fassung aus dem Wiki.\n");
-        await schreibeNotiz(cliPfad, "# CLI\n\nDritte Fassung.\n");
-        const konflikt = push("overwrite");
-        const nachKonflikt = await wikiText(cliSlug);
-        record(PUNKTE.find((n) => n.startsWith("22."))!, /needs-review/.test(konflikt.roh) && (nachKonflikt ?? "").includes("Fremde Fassung"),
-          `${konflikt.ms} ms · Wiki behält die fremde Fassung: ${(nachKonflikt ?? "").includes("Fremde Fassung")}`);
-      }
-    }
     // --- 23. Drift beim Push aus der Oberfläche ------------------------------
     {
       const punkt = PUNKTE.find((n) => n.startsWith("23."))!;
@@ -1377,6 +1327,48 @@ async function main(): Promise<void> {
         record(punkt, dialog !== null && /changed in the wiki/i.test(dialog.text) && dialog.cta === "Keep" && (inhalt ?? "").includes("Fremde Fassung") && danach?.isPublished !== false,
           dialog === null ? `Entfernen-Dialog erschien nicht · ${spur}` : `Hauptknopf „${dialog.cta}“ · Hinweis: ${/changed in the wiki/i.test(dialog.text)} · Wiki behält die fremde Fassung: ${(inhalt ?? "").includes("Fremde Fassung")}`);
         await schliesseDialog(cdp);
+      }
+    }
+    // --- 27. Eigenschaften im Wiki geändert -----------------------------------
+    {
+      const punkt = PUNKTE.find((n) => n.startsWith("27."))!;
+      const pfad = notePath("eigenschaften");
+      const slug = `${PREFIX}-eigenschaften`;
+      await schreibeNotiz(pfad, "# Eigenschaften\n\nErste Fassung.\n");
+      await fuehreCommandAus(cdp, pfad, `${PLUGIN_ID}:push-current-note`);
+      const seite = await wiki.find(slug);
+      if (!seite) bilanz.unmeasured(punkt, "Erster Push hat die Seite nicht angelegt.");
+      else {
+        await wiki.setForeignContent(seite.id, "Titel aus dem Wiki", "Fremde Fassung aus dem Wiki.\n");
+        const pull = await fuehreCommandAus(cdp, pfad, `${PLUGIN_ID}:pull-current-note`);
+        const geholt = await cdp.evaluate<boolean>(`return (await app.vault.read(app.vault.getAbstractFileByPath(${JSON.stringify(pfad)}))).includes("Fremde Fassung");`);
+        const meldung = await fuehreCommandAus(cdp, pfad, `${PLUGIN_ID}:push-current-note`, 8000);
+        const dialog = await dialogText();
+        const danach = await wiki.find(slug);
+        record(punkt, geholt && /^conflict/i.test(dialog.titel) && danach?.title === "Titel aus dem Wiki",
+          `Pull „${pull.slice(0, 120)}“, Text geholt: ${geholt} · Dialog „${dialog.titel}“ · Meldung „${meldung.slice(0, 80)}“ · Titel im Wiki „${danach?.title ?? "Seite fehlt"}“`);
+        if (dialog.titel) await schliesseDialog(cdp);
+      }
+    }
+    // --- 28. Umbenannt und zugleich geändert ----------------------------------
+    {
+      const punkt = PUNKTE.find((n) => n.startsWith("28."))!;
+      const pfad = notePath("alter-name");
+      const neu = notePath("neuer-name");
+      await schreibeNotiz(pfad, "# Rezept\n\nZwiebeln fein hacken, in Butter glasig dünsten und mit Brühe ablöschen.\n");
+      await fuehreCommandAus(cdp, pfad, `${PLUGIN_ID}:push-current-note`);
+      if (!(await wiki.find(`${PREFIX}-alter-name`))) bilanz.unmeasured(punkt, "Erster Push hat die Seite nicht angelegt.");
+      else {
+        await cdp.evaluate(`await app.fileManager.renameFile(app.vault.getAbstractFileByPath(${JSON.stringify(pfad)}), ${JSON.stringify(neu)}); return true;`);
+        await schreibeNotiz(neu, "# Rezept\n\nZwiebeln fein hacken, in Butter glasig dünsten und mit Brühe ablöschen. Dazu Brot.\n");
+        const meldung = await fuehreCommandAus(cdp, neu, `${PLUGIN_ID}:push-current-note`, 8000);
+        const dialog = await dialogText();
+        if (dialog.titel) await schliesseDialog(cdp);
+        await new Promise((r) => setTimeout(r, 1500));
+        const zweite = await wiki.find(`${PREFIX}-neuer-name`);
+        const alte = await wiki.find(`${PREFIX}-alter-name`);
+        record(punkt, dialog.text.includes(`${PREFIX}-alter-name`) && zweite === undefined && alte !== undefined,
+          `Dialog „${dialog.titel}“ nennt die alte Seite: ${dialog.text.includes(`${PREFIX}-alter-name`)} · Meldung „${meldung.slice(0, 80)}“ · zweite Seite: ${zweite === undefined ? "keine" : "angelegt"} · alte Seite da: ${alte !== undefined}`);
       }
     }
     // --- 24./25. Echtes Speichern (ohne die Sperren des Laufs) ---------------
