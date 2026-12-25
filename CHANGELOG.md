@@ -4,6 +4,8 @@ All notable changes to this plugin. Format: [Keep a Changelog](https://keepachan
 
 ## [Unreleased]
 
+## [0.7.0] — 2026-12-25
+
 ### Added
 
 - The help row in the settings has a new button, “Request a feature”.
