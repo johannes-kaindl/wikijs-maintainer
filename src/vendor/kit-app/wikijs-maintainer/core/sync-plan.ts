@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.164.6, src/apps/wikijs-maintainer/core/sync-plan.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.169.0, src/apps/wikijs-maintainer/core/sync-plan.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Die Zustandsmaschine aus Spec § 3. Pure und ohne I/O: sie bekommt drei Listen und
 // gibt eine Liste zurueck. Genau deshalb ist jede Zeile der Spec-Tabelle ein Test,
 // der in Millisekunden laeuft — ohne Wiki, ohne Vault, ohne Obsidian.
@@ -84,13 +84,20 @@ export function planSync(input: PlanInput): SyncEntry[] {
     namespace: input.locale,
   }).map((e) => ({
     wikiPath: e.key,
-    state: WIKI_STATE[e.state],
+    state: withOpenProperties(WIKI_STATE[e.state], e.snapshot),
     pageId: e.snapshot?.pageId ?? e.remote?.id,
     local: e.local,
     remote: e.remote,
     snapshot: e.snapshot,
     ...(e.movedFrom === undefined ? {} : { movedFrom: e.movedFrom }),
   }));
+}
+
+/** Eine Seite, deren Eigenschaften nach dem Pull noch abweichen, ist weiter im Wiki geaendert; mit einer lokalen Aenderung dazu ein Konflikt. */
+function withOpenProperties(state: SyncState, snapshot: Snapshot | undefined): SyncState {
+  if (snapshot?.propertiesDiffer !== true) return state;
+  if (state === "unchanged") return "remote-changed";
+  return state === "update" ? "conflict" : state;
 }
 
 /** Zustand → i18n-Schluessel. Als `Record` ueber die Union geschrieben, nicht als

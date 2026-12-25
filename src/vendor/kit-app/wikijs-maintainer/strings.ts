@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.164.6, src/apps/wikijs-maintainer/strings.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.169.0, src/apps/wikijs-maintainer/strings.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // UI-Strings. EN ist kanonisch (PROF-OBS-07), DE gleichwertig gepflegt. Der Test in
 // tests/settings.test.ts erzwingt Schluesselgleichheit — eine Sprache nachzuziehen
 // vergisst man sonst genau einmal pro Feature.
@@ -16,7 +16,7 @@ export const WIKIJS_MAINTAINER_STRINGS = {
     "settings.snapshots": "Snapshot folder",
     "settings.snapshots.desc": "Where the plugin keeps its sync snapshots (the proof that a wiki page is yours). Empty: the plugin folder, which does not travel with your vault. Set a vault folder such as .wikijs-snapshots to open the same vault on a second device without every page showing as occupied. Existing snapshots are copied over on the next load.",
     "settings.requiredFields": "Required frontmatter fields",
-    "settings.requiredFields.desc": "Comma-separated frontmatter keys every page must carry before it is pushed, e.g. page_type, review_cycle. A page missing one is shown as blocked with the field name, and Push all skips it. Empty (default): no check.",
+    "settings.requiredFields.desc": "Comma-separated frontmatter keys every page must carry before it is pushed, e.g. type, review. A page missing one is shown as blocked with the field name, and Push all skips it. Empty (default): no check.",
     "settings.locale": "Wiki locale",
     "settings.locale.desc": "Locale of the wiki pages this plugin manages. New pages are created in it; pages of other locales are ignored.",
     "notice.noUrl": "Set the wiki URL and API key first.",
@@ -35,6 +35,7 @@ export const WIKIJS_MAINTAINER_STRINGS = {
     "command.pushAll": "Push all changes",
     "notice.pushed": "Updated: {0}",
     "notice.pulled": "Pulled: {0}",
+    "notice.pulledPropertiesDiffer": "Pulled the text of {0}. The wiki page still differs in: {1}. Match the note's properties; until then a push asks before it overwrites the page.",
     "notice.pullSkipped": "Nothing to pull for {0}.",
     "notice.pullChanged": "{0}: the note changed since the plan was built, nothing was written.",
     "notice.pullOccupied": "{0}: another note already lies at {1}, nothing was written.",
@@ -46,6 +47,7 @@ export const WIKIJS_MAINTAINER_STRINGS = {
     "notice.missingFields": "Blocked: {0} lacks required frontmatter: {1}.",
     "notice.outsideRoot": "This note is outside the sync folder ({0}).",
     "notice.error": "Error: {0}",
+    "error.writeUncertain": "{0}. The page may already have been changed; check the sync status before you push again.",
     "notice.authFailed": "The wiki rejected the API key. Check it in the plugin settings — a key needs write access to pages.",
     "notice.unreachable": "The wiki could not be reached: {0}",
     "conflict.title": "Conflict: {0}",
@@ -114,7 +116,7 @@ export const WIKIJS_MAINTAINER_STRINGS = {
     "settings.insecureHttp.desc": "This address starts with http, so the API key would travel unencrypted. Turn this on only for a server in your own network. Applies to this address only.",
     "settings.locale.placeholder": "de",
     "settings.snapshots.placeholder": ".wikijs-snapshots",
-    "settings.requiredFields.placeholder": "page_type, review_cycle",
+    "settings.requiredFields.placeholder": "type, review",
     "command.import": "Import existing wiki pages",
     "import.title": "Import existing wiki pages",
     "import.body": "{0} wiki page(s) will become new notes in the sync folder. {1} existing note(s) lie on a page that already exists in the wiki.",
@@ -124,6 +126,7 @@ export const WIKIJS_MAINTAINER_STRINGS = {
     "import.go": "Import",
     "import.nothing": "Nothing to import: no wiki page without a local counterpart.",
     "report.import": "Import done: {0} created, {1} replaced by the wiki version, {2} skipped.",
+    "report.importPropertiesDiffer": "Properties still differ from the wiki page: {0}. A push asks before it overwrites these pages.",
     "report.importErrors": "{0} failed:",
     "notice.connected": "Connected: {0} page(s) in locale {1}.",
     "view.push": "Push",
@@ -166,6 +169,7 @@ export const WIKIJS_MAINTAINER_STRINGS = {
     "command.pushAll": "Alle Änderungen pushen",
     "notice.pushed": "Aktualisiert: {0}",
     "notice.pulled": "Gepullt: {0}",
+    "notice.pulledPropertiesDiffer": "Text von {0} gepullt. Die Wiki-Seite weicht noch ab bei: {1}. Gleiche die Eigenschaften der Notiz an; bis dahin fragt ein Push, bevor er die Seite überschreibt.",
     "notice.pullSkipped": "Nichts zu pullen für {0}.",
     "notice.pullChanged": "{0}: die Notiz hat sich seit dem Plan geändert, nichts geschrieben.",
     "notice.pullOccupied": "{0}: unter {1} liegt schon eine andere Notiz, nichts geschrieben.",
@@ -177,6 +181,7 @@ export const WIKIJS_MAINTAINER_STRINGS = {
     "notice.missingFields": "Blockiert: {0} fehlt Pflicht-Frontmatter: {1}.",
     "notice.outsideRoot": "Diese Notiz liegt außerhalb des Sync-Ordners ({0}).",
     "notice.error": "Fehler: {0}",
+    "error.writeUncertain": "{0}. Die Seite kann schon geändert sein; prüfe den Sync-Status, bevor du erneut pushst.",
     "notice.authFailed": "Das Wiki weist den API-Schlüssel ab. Bitte in den Plugin-Einstellungen prüfen — der Schlüssel braucht Schreibrecht auf Seiten.",
     "notice.unreachable": "Das Wiki war nicht erreichbar: {0}",
     "conflict.title": "Konflikt: {0}",
@@ -255,6 +260,7 @@ export const WIKIJS_MAINTAINER_STRINGS = {
     "import.go": "Übernehmen",
     "import.nothing": "Nichts zu übernehmen: keine Wiki-Seite ohne lokales Gegenstück.",
     "report.import": "Übernahme fertig: {0} angelegt, {1} durch die Wiki-Fassung ersetzt, {2} übersprungen.",
+    "report.importPropertiesDiffer": "Eigenschaften weichen noch von der Wiki-Seite ab: {0}. Ein Push fragt, bevor er diese Seiten überschreibt.",
     "report.importErrors": "{0} fehlgeschlagen:",
     "notice.connected": "Verbunden: {0} Seite(n) in der Sprache {1}.",
     "view.push": "Push",

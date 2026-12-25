@@ -1,4 +1,4 @@
-// vendored from code-kit@0.131.1, src/ts/pure/bytes-hex.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from code-kit@0.145.0, src/ts/pure/bytes-hex.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /** Bytes as lower-case hexadecimal text, two characters per byte, no separator (`[0, 15, 255]` → `"000fff"`). The one place this loop lives.
  *
  *  Origin (Welle 45, k1): seven private copies of `Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("")`: code-kit `web/asset-store.ts`

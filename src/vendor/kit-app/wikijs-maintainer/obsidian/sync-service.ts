@@ -1,14 +1,16 @@
-// vendored from obsidian-kit@0.164.6, src/apps/wikijs-maintainer/obsidian/sync-service.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.169.0, src/apps/wikijs-maintainer/obsidian/sync-service.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Orchestrierung: Plan bauen, Drift pruefen, ausfuehren, Snapshot fortschreiben.
 // Die Entscheidung, WAS zu tun ist, liegt in core/sync-plan.ts — hier liegt nur,
 // WIE es ausgefuehrt wird.
 import { noteName } from "../../../kit/rel-path";
 import type { Vault } from "obsidian";
-import type { WikiClient, PageInput } from "../../../kit-obsidian/wikijs-client";
+import { WikiError, type WikiClient, type PageInput } from "../../../kit-obsidian/wikijs-client";
 import type { SnapshotStore } from "./snapshot-store";
+import type { Snapshot } from "../core/snapshot";
 import { collectLocalPages, type AmbiguousName } from "./vault-source";
 import { planSync, type SyncEntry } from "../core/sync-plan";
 import type { TransformResult } from "../core/transform";
+import { extractPageMeta, type PageMeta } from "../core/page-meta";
 import type { SlugCollision } from "../core/paths";
 import { ANCHOR_KEY, anchorNeeded, wikiPathToVaultPath } from "../core/paths";
 import type { ConflictChoice } from "./conflict-modal";
@@ -46,7 +48,7 @@ function wikiFrontmatter(page: { title: string; description: string; tags: strin
 export type PageProperty = "title" | "description" | "tags" | "visibility";
 
 /** Welche Eigenschaften sich unterscheiden; Wiki.js gibt Tags klein geschrieben und in eigener Reihenfolge zurueck. */
-function differingProperties(page: { title: string; description?: string; tags?: string[]; isPublished?: boolean }, meta: TransformResult): PageProperty[] {
+function differingProperties(page: { title: string; description?: string; tags?: string[]; isPublished?: boolean }, meta: Pick<PageMeta, "title" | "description" | "tags" | "published">): PageProperty[] {
   const tags = (list: string[]): string => JSON.stringify([...new Set(list.map((tag) => tag.trim().toLowerCase()))].sort());
   const same: Record<PageProperty, boolean> = {
     title: (page.title ?? "").trim() === meta.title.trim(),
@@ -75,6 +77,8 @@ export interface ImportReport {
   created: number;
   overwritten: number;
   skipped: number;
+  /** Wiki-Pfade der ersetzten Notizen, deren Eigenschaften von der Wiki-Seite abweichen (`Snapshot.propertiesDiffer`). */
+  propertiesDiffer: string[];
   errors: { wikiPath: string; message: string }[];
 }
 
@@ -85,7 +89,11 @@ export type PushOutcome =
   | { kind: "blocked"; reason: "missing-fields"; fields: string[] };
 
 /** Nichts geschrieben: `changed`, wenn die Notiz nicht mehr so dasteht wie im Plan; `occupied`, wenn am Zielpfad einer neuen Seite schon eine Notiz liegt. */
-export type PullOutcome = { kind: "written" | "changed" | "occupied"; vaultPath: string } | { kind: "skipped" };
+export type PullOutcome =
+  /** `differs`: der Text ist geholt, diese Eigenschaften der Notiz weichen aber noch von der Wiki-Seite ab. */
+  | { kind: "written"; vaultPath: string; differs?: PageProperty[] }
+  | { kind: "changed" | "occupied"; vaultPath: string }
+  | { kind: "skipped" };
 
 export type ForgetOutcome = { kind: "forgotten" } | { kind: "blocked"; reason: "not-stale" };
 
@@ -157,6 +165,23 @@ export interface BuiltPlan {
   ambiguousNames: AmbiguousName[];
 }
 
+/** Die Frist lief beim Schreiben ab: die Änderung kann angekommen sein, der Snapshot ist der alte. */
+class UncertainWriteError extends WikiError {
+  readonly uncertainWrite = true;
+  constructor(cause: WikiError) {
+    super("timeout", t("error.writeUncertain", cause.message));
+  }
+}
+
+async function writing<T>(call: () => Promise<T>): Promise<T> {
+  try {
+    return await call();
+  } catch (err) {
+    if (err instanceof WikiError && err.kind === "timeout") throw new UncertainWriteError(err);
+    throw err;
+  }
+}
+
 export class SyncService {
   constructor(private readonly deps: SyncDeps) {}
 
@@ -203,7 +228,17 @@ export class SyncService {
     if (step.kind === "write") return this.writePush(entry, meta, step.write);
     if (this.deps.resolveConflict === undefined) return { kind: "blocked", reason: "drift" };
     const remote = await this.deps.client.fetchPage(step.pageId);
-    const choice = await this.deps.resolveConflict(entry, remote.content, differingProperties(remote, meta));
+    const differs = differingProperties(remote, meta);
+    // Notiz und Seite sind inzwischen gleich: nichts zu fragen und nichts zu schreiben, nur den Stand merken.
+    // Nur ohne neue Aenderung im Wiki: was sich dort sonst geaendert hat (Zeitraum, Skripte), steht nicht in `differs`, und die Person erfaehrt es nur ueber die Frage.
+    if (differs.length === 0 && remote.content === meta.content && entry.local !== undefined && remote.updatedAt === entry.snapshot?.remoteUpdatedAt) {
+      await this.deps.store.save({
+        version: 1, wikiPath: entry.wikiPath, pageId: step.pageId,
+        raw: entry.local.raw, pushed: meta.content, remoteUpdatedAt: remote.updatedAt, propertiesDiffer: false,
+      });
+      return { kind: "skipped", reason: "unchanged" };
+    }
+    const choice = await this.deps.resolveConflict(entry, remote.content, differs);
     // "local" heisst: bewusst ueberschreiben — der Nutzer hat den Diff gesehen.
     if (choice !== "local") return { kind: "blocked", reason: "drift" };
     // Der Dialog steht beliebig lange offen; was sich seit dem Diff geaendert hat, hat niemand gesehen.
@@ -261,37 +296,54 @@ export class SyncService {
     // "wissen wir bereits, dass beide Seiten auseinanderlaufen?". Ein zurueckgesetztes
     // updatedAt beantwortet die zweite Frage nicht — ein Konflikt braucht IMMER eine
     // Entscheidung, unabhaengig davon, was der Live-Vergleich gerade sagt.
-    if (drifted || entry.state === "conflict") return { kind: "choose", pageId };
+    // Dritter Fall: der Pull kannte die Aenderung, die Notiz traegt die Eigenschaften des Wikis aber noch nicht.
+    if (drifted || entry.state === "conflict" || entry.snapshot.propertiesDiffer === true) return { kind: "choose", pageId };
+    if (entry.snapshot.propertiesDiffer === undefined && (await this.wouldResetUnseen(pageId, entry.local, entry.snapshot, meta))) return { kind: "choose", pageId };
     return { kind: "write", write: { op: "update", pageId } };
+  }
+
+  /** Snapshots bis 0.6.0 sagen nicht, ob der Pull Eigenschaften der Seite liegen liess: eine neu geholte Notiz trug weder Beschreibung noch Tags noch
+   *  Sichtbarkeit. Wahr, wenn der Push eine Eigenschaft zurueckdrehte, die schon beim letzten Abgleich abwich. Eine rein lokale Aenderung zaehlt nicht. */
+  private async wouldResetUnseen(pageId: number, local: NonNullable<SyncEntry["local"]>, snapshot: Snapshot, meta: TransformResult): Promise<boolean> {
+    const page = await this.deps.client.fetchPage(pageId);
+    if (page.updatedAt !== snapshot.remoteUpdatedAt) return true;
+    const before = differingProperties(page, extractPageMeta(snapshot.raw, noteName(local.vaultPath)));
+    return differingProperties(page, meta).some((key) => before.includes(key));
   }
 
   /** Der Schreibschritt: ruft das Wiki und schreibt den Snapshot fort. Nur mit dem `write` eines `planPush` zum selben Eintrag aufrufen. */
   async writePush(entry: SyncEntry, meta: TransformResult, write: PushWrite): Promise<PushOutcome> {
     if (entry.local === undefined) return { kind: "blocked", reason: "no-local" };
     if (write.op === "move") {
-      await this.deps.client.movePage(write.pageId, entry.wikiPath);
-      const remoteUpdatedAt = await this.deps.client.fetchUpdatedAt(write.pageId);
+      const remoteUpdatedAt = await writing(async () => {
+        await this.deps.client.movePage(write.pageId, entry.wikiPath);
+        return this.deps.client.fetchUpdatedAt(write.pageId);
+      });
       await this.deps.store.save({
         version: 1, wikiPath: entry.wikiPath, pageId: write.pageId,
         raw: entry.local.raw, pushed: write.pushed, remoteUpdatedAt,
+        // Verschieben aendert keine Eigenschaften: eine offene Abweichung bleibt offen, eine unbekannte unbekannt.
+        ...(entry.snapshot?.propertiesDiffer === undefined ? {} : { propertiesDiffer: entry.snapshot.propertiesDiffer }),
       });
       await this.deps.store.remove(write.from);
       return { kind: "moved" };
     }
 
     if (write.op === "create") {
-      const created = await this.deps.client.createPage(this.inputFor(entry, meta));
+      const input = this.inputFor(entry, meta);
+      const created = await writing(() => this.deps.client.createPage(input));
       await this.deps.store.save({
         version: 1, wikiPath: entry.wikiPath, pageId: created.id,
-        raw: entry.local.raw, pushed: meta.content, remoteUpdatedAt: created.updatedAt,
+        raw: entry.local.raw, pushed: meta.content, remoteUpdatedAt: created.updatedAt, propertiesDiffer: false,
       });
       return { kind: "created" };
     }
 
-    const updated = await this.deps.client.updatePage(write.pageId, this.inputFor(entry, meta));
+    const input = this.inputFor(entry, meta);
+    const updated = await writing(() => this.deps.client.updatePage(write.pageId, input));
     await this.deps.store.save({
       version: 1, wikiPath: entry.wikiPath, pageId: write.pageId,
-      raw: entry.local.raw, pushed: meta.content, remoteUpdatedAt: updated.updatedAt,
+      raw: entry.local.raw, pushed: meta.content, remoteUpdatedAt: updated.updatedAt, propertiesDiffer: false,
     });
     return { kind: "updated" };
   }
@@ -314,6 +366,8 @@ export class SyncService {
       }
       const meta = plan.meta.get(entry.wikiPath);
       if (meta === undefined) { report.skipped++; continue; }
+      // Nach dem Pull weichen nur die Eigenschaften ab, die Notiz ist seither unveraendert: nichts zu pushen, also auch nichts zu fragen.
+      if (entry.state === "remote-changed" && entry.snapshot?.propertiesDiffer === true) { report.skipped++; continue; }
       try {
         const outcome = await this.pushOne(entry, meta, plan.collisions);
         if (outcome.kind === "created") report.created++;
@@ -348,8 +402,8 @@ export class SyncService {
       const choice = await this.deps.askRemoval(entry.wikiPath, entry.snapshot === undefined || before !== entry.snapshot.remoteUpdatedAt);
       if (choice === "keep") { report.skipped++; return; }
       if ((await this.deps.client.fetchUpdatedAt(pageId)) !== before) { this.block(entry, report); return; }
-      if (choice === "unpublish") await this.deps.client.unpublishPage(pageId);
-      else await this.deps.client.deletePage(pageId);
+      if (choice === "unpublish") await writing(() => this.deps.client.unpublishPage(pageId));
+      else await writing(() => this.deps.client.deletePage(pageId));
       await this.deps.store.remove(entry.wikiPath);
       report.removed++;
     } catch (err) {
@@ -397,13 +451,15 @@ export class SyncService {
     // Eine neue Datei bekommt auch die Eigenschaften der Seite, sonst leert der naechste Push sie und veroeffentlicht eine depublizierte Seite.
     const anchor = entry.local === undefined ? wikiFrontmatter({ ...page, title: lostTitle }, anchored) : "";
     const written = entry.local === undefined ? withFrontmatter(anchor, page.content) : withFrontmatter(localFrontmatterPrefix(entry.local.raw), page.content);
+    // Uebernommen wird nur der Text. Ohne diesen Vergleich galte die Seite als abgeglichen, und der naechste Push drehte ihre Eigenschaften still zurueck.
+    const differs = entry.local === undefined ? [] : differingProperties(page, extractPageMeta(written, noteName(vaultPath)));
     // `expected` ist der Stand des Plans (`null`: die Notiz gab es nicht): zwischen Plan und Schreiben liegt der Abruf der Seite.
     if (!(await this.deps.writeNote(vaultPath, written, entry.local?.raw ?? null))) return { kind: entry.local === undefined ? "occupied" : "changed", vaultPath };
     await this.deps.store.save({
       version: 1, wikiPath: entry.wikiPath, pageId,
-      raw: written, pushed: page.content, remoteUpdatedAt: page.updatedAt,
+      raw: written, pushed: page.content, remoteUpdatedAt: page.updatedAt, propertiesDiffer: differs.length > 0,
     });
-    return { kind: "written", vaultPath };
+    return differs.length > 0 ? { kind: "written", vaultPath, differs } : { kind: "written", vaultPath };
   }
 
   /** Was "Bestand uebernehmen" taete: die Seiten ohne Snapshot, die es nur im Wiki gibt
@@ -425,7 +481,7 @@ export class SyncService {
    *  durch die Wiki-Fassung und behaelt ihr Frontmatter. Ein Fehler bei einer Seite beendet den
    *  Lauf nicht. */
   async importExisting(plan: BuiltPlan, mode: ImportMode): Promise<ImportReport> {
-    const report: ImportReport = { created: 0, overwritten: 0, skipped: 0, errors: [] };
+    const report: ImportReport = { created: 0, overwritten: 0, skipped: 0, propertiesDiffer: [], errors: [] };
     const write = this.deps.writeNote;
     if (write === undefined) return report;
     const blocked = new Set(plan.collisions.map((c) => c.wikiPath));
@@ -440,11 +496,13 @@ export class SyncService {
         const prefix = existing === undefined ? "" : localFrontmatterPrefix(existing.raw);
         const anchor = existing === undefined && anchorNeeded(entry.wikiPath, vaultPath, this.deps.syncRoot()) ? entry.wikiPath : undefined;
         const written = prefix !== "" ? prefix + page.content : withFrontmatter(wikiFrontmatter(page, anchor), page.content);
+        const differs = existing !== undefined && differingProperties(page, extractPageMeta(written, noteName(vaultPath))).length > 0;
         if (!(await write(vaultPath, written, existing?.raw ?? null))) throw new Error(existing === undefined ? t("notice.pullOccupied", entry.wikiPath, vaultPath) : t("notice.pullChanged", entry.wikiPath));
         await this.deps.store.save({
           version: 1, wikiPath: entry.wikiPath, pageId: entry.pageId,
-          raw: written, pushed: page.content, remoteUpdatedAt: page.updatedAt,
+          raw: written, pushed: page.content, remoteUpdatedAt: page.updatedAt, propertiesDiffer: differs,
         });
+        if (differs) report.propertiesDiffer.push(entry.wikiPath);
         if (existing === undefined) report.created++;
         else report.overwritten++;
       } catch (err) {
@@ -485,7 +543,7 @@ export class SyncService {
     if (differs.length > 0) return { kind: "blocked", reason: "properties-differ", differs };
     await this.deps.store.save({
       version: 1, wikiPath: entry.wikiPath, pageId,
-      raw: entry.local.raw, pushed: meta.content, remoteUpdatedAt: page.updatedAt,
+      raw: entry.local.raw, pushed: meta.content, remoteUpdatedAt: page.updatedAt, propertiesDiffer: false,
     });
     return { kind: "adopted" };
   }

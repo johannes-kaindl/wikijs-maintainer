@@ -1,10 +1,10 @@
 {
   "sources": {
     "obsidian-kit": {
-      "ref": "3b5be3fb1"
+      "ref": "0.169.0"
     },
     "code-kit": {
-      "ref": "0.131.1"
+      "ref": "0.145.0"
     }
   },
   "targets": [
@@ -109,7 +109,8 @@
         "wikijs-client",
         "write-ports",
         "secret-link",
-        "device-files"
+        "device-files",
+        "device-store"
       ],
       "rewrite": [
         [

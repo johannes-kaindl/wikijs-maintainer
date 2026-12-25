@@ -1,7 +1,7 @@
 {
   "source": "obsidian-kit",
-  "version": "0.164.6",
-  "sha": "3b5be3f",
+  "version": "0.169.0",
+  "sha": "2ca6f17",
   "vendored": "obsidian-mock.ts, window-timers.ts, kit-css.ts",
   "note": "Verbatim snapshot. Never hand-edit. Pins in tools/kit-sync.json, re-vendor via tools/sync-kit.sh (zentrales kit-sync im Dach).",
   "license": "AGPL-3.0-or-later"

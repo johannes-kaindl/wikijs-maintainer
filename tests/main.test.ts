@@ -20,10 +20,10 @@ describe("WikijsMaintainerPlugin (Verdrahtung)", () => {
     expect(typeof seam.testConnection).toBe("function");
   });
 
-  it("meldet Status, die lesenden Aktionen und push am Obsidian-CLI an; ohne Zugangsdaten verweigern sie", async () => {
+  it("meldet Status und die lesenden Aktionen am Obsidian-CLI an, push nicht; ohne Zugangsdaten verweigern sie", async () => {
     const plugin = new WikijsMaintainerPlugin(new App() as never, { id: "wikijs-maintainer", name: "Wiki.js Maintainer", version: "0.0.0" } as never);
     await plugin.onload();
-    const names = ["status", "plan", "import-preview", "test-connection", "push"].map((a) => `wikijs-maintainer:${a}`);
+    const names = ["status", "plan", "import-preview", "test-connection"].map((a) => `wikijs-maintainer:${a}`);
     expect(Object.keys((plugin as unknown as { cliHandlers: object }).cliHandlers)).toEqual(names);
     const answer = async (name: string): Promise<unknown> => JSON.parse(await runCli(plugin, name, { format: "json" }));
     const status = await answer(names[0] as string);
@@ -32,8 +32,7 @@ describe("WikijsMaintainerPlugin (Verdrahtung)", () => {
     for (const name of names.slice(1)) {
       const env = await answer(name);
       expect(validateCliEnvelope(env)).toEqual([]);
-      // push braucht eine Notiz (path=): ohne sie scheitert schon der Aufruf.
-      expect(env).toMatchObject({ ok: false, error: { code: name.endsWith(":push") ? "usage" : "refused" } });
+      expect(env).toMatchObject({ ok: false, error: { code: "refused" } });
     }
   });
 

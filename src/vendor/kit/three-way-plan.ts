@@ -1,4 +1,4 @@
-// vendored from code-kit@0.131.1, src/ts/pure/three-way-plan.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from code-kit@0.145.0, src/ts/pure/three-way-plan.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /** Three-way comparison of a local side, a remote side and the last synced state (the snapshot): what happened to each object since the
  *  last sync. No I/O and no knowledge of what the objects are: the caller passes three lists and says how to read key, content and revision.
  *

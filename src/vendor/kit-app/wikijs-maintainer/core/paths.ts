@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.164.6, src/apps/wikijs-maintainer/core/paths.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.169.0, src/apps/wikijs-maintainer/core/paths.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Vault-Pfad ↔ Wiki-Pfad. Pure (kein obsidian-Import) — die Slugifizierung ist die
 // eine Stelle, an der sich Vault- und Wiki-Namensraum beruehren, und sie muss in
 // beide Richtungen deterministisch sein: derselbe Vault-Pfad ergibt ueber Jahre
@@ -27,6 +27,7 @@ export function vaultPathToWikiPath(vaultPath: string, syncRoot: string): string
   // Punkt im Notiznamen legitim ist: bei `.md` darf NUR `.md` fallen, sonst wuerde aus
   // `Node.js Grundlagen.md` der Pfad `node`.
   const withoutRoot = vaultPath.slice(prefix.length);
+  // Nicht `splitFileName`: die Endung fällt vom ganzen relativen Pfad, die Ordner davor bleiben.
   const rest = /\.md$/i.test(withoutRoot)
     ? withoutRoot.replace(/\.md$/i, "")
     : withoutRoot.replace(/\.[^./]+$/, "");

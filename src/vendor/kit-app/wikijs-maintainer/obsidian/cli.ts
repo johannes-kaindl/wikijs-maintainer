@@ -1,6 +1,6 @@
-// vendored from obsidian-kit@0.164.6, src/apps/wikijs-maintainer/obsidian/cli.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
-/** Die Befehle des Plugins am Obsidian-CLI (Vertrag: code-kit `cli-contract`, Anmeldung: obsidian-kit `cli-actions`). Geschrieben wird nur von `push` (eine Seite je Aufruf, mit
- *  `overwrite`; was die Oberfläche erst fragt, bleibt dort). Die übrigen Aktionen lesen nur: Der Plan
+// vendored from obsidian-kit@0.169.0, src/apps/wikijs-maintainer/obsidian/cli.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+/** Die Befehle des Plugins am Obsidian-CLI (Vertrag: code-kit `cli-contract`, Anmeldung: obsidian-kit `cli-actions`). Alle angemeldeten Aktionen lesen nur; der schreibende
+ *  `push` (eine Seite je Aufruf, mit `overwrite`) ist gebaut, aber nicht angemeldet (`wikijsPushAction`). Der Plan
  *  kommt aus demselben `SyncService.buildPlan` wie in der Status-Ansicht (hier ohne jeden Schreibzugriff), die Importvorschau aus demselben
  *  `previewImport` wie im Befehl, die Verbindungsprobe aus demselben `probeConnection` wie im Knopf, `push` aus demselben `planPush`/`writePush` wie der Befehl. Die Texte
  *  sind Englisch und laufen nicht über die Sprachtexte des Plugins; Meldungen des Wikis oder des Netzwerk-Stacks gehen nie hinaus (`cliSealed`, `wikiFailure`). */
@@ -48,6 +48,7 @@ const OWN_HINT = "The app shows the full message: press Test in the settings of 
 function wikiFailure(err: unknown, timeoutSec: number): CliActionError | undefined {
   if (!(err instanceof WikiError)) return undefined;
   if (err.kind === "auth") return new CliActionError("failed", "the wiki rejected the API key", "Check the key and its permissions in the wiki.");
+  if (err.kind === "timeout" && "uncertainWrite" in err) return new CliActionError("failed", `no answer from the wiki within ${timeoutSec} s while writing; the page may already have been changed`, "Check the sync status in the app before you push again.");
   if (err.kind === "timeout") return new CliActionError("failed", `no answer from the wiki within ${timeoutSec} s`, "Check that the wiki is running; the request timeout is in the settings.");
   if (err.kind === "invalid") return new CliActionError("failed", "the stored API key holds characters that cannot be sent", "Paste the key again in the settings of the plugin.");
   if (err.kind === "graphql") return new CliActionError("failed", "the wiki answered with a GraphQL error", OWN_HINT);
@@ -264,18 +265,23 @@ export function wikijsCliActions(host: WikijsController): CliAction[] {
       writes: false,
       run: () => testConnection(host),
     },
-    {
-      name: "push",
-      description: "Push one note of the sync folder to the wiki: create, update or move its page and save the snapshot of the synced state. Sends the stored API key to the configured wiki. Without overwrite (or with dry-run) it only says what it would do. A page that changed in the wiki, or a conflict, stays in the app (needs-review). Waits up to 240 s.",
-      writes: true,
-      dryRun: true,
-      confirm: "overwrite",
-      scope: ["path", "file"],
-      writesTo: { description: "the page in the wiki, and the snapshot file of that page in the snapshot folder of the settings", state: "snapshot_folder" },
-      preview: (call) => push(host, call, false),
-      run: (call) => push(host, call, true),
-    },
   ];
+}
+
+/** `push` am CLI: gebaut und gegen den Stub getestet, aber NICHT angemeldet. Am echten CLI ist er nie gemessen (Welle 50), und er schreibt ins Wiki. Wieder
+ *  einschalten: hinten an die Liste von `wikijsCliActions` setzen, README und CHANGELOG des Plugins ergänzen, dann die Punkte 19 bis 22 des GUI-Smokes fahren. */
+export function wikijsPushAction(host: WikijsController): CliAction {
+  return {
+    name: "push",
+    description: "Push one note of the sync folder to the wiki: create, update or move its page and save the snapshot of the synced state. Sends the stored API key to the configured wiki. Without overwrite (or with dry-run) it only says what it would do. A page that changed in the wiki, or a conflict, stays in the app (needs-review). Waits up to 240 s.",
+    writes: true,
+    dryRun: true,
+    confirm: "overwrite",
+    scope: ["path", "file"],
+    writesTo: { description: "the page in the wiki, and the snapshot file of that page in the snapshot folder of the settings", state: "snapshot_folder" },
+    preview: (call) => push(host, call, false),
+    run: (call) => push(host, call, true),
+  };
 }
 
 /** Was der Statusbefehl zeigt: ob URL und Schlüssel gesetzt sind (nie ihr Wert), wohin und in welcher Sprache abgeglichen wird. Kein Netzaufruf. */

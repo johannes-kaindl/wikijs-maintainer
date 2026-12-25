@@ -1,10 +1,10 @@
-// vendored from obsidian-kit@0.164.6, src/apps/wikijs-maintainer/obsidian/describe-outcome.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.169.0, src/apps/wikijs-maintainer/obsidian/describe-outcome.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Ergebnis-Text fuer einen Push/Pull, an EINER Stelle statt zweimal (main.ts-Commands
 // UND status-view.ts). Pure bis auf den i18n-Import -- kein Notice hier, das bleibt
 // Sache der Aufrufer (main.ts / status-view.ts), sonst waere dieses Modul an Obsidian
 // gebunden, ohne es zu brauchen.
 import { t } from "../../../kit/i18n";
-import type { AdoptOutcome, PullOutcome, PushOutcome } from "./sync-service";
+import type { AdoptOutcome, PageProperty, PullOutcome, PushOutcome } from "./sync-service";
 import { errorMessage } from "../../../kit/error-message";
 
 /** Eigene Methode, weil sie sowohl von den Commands (main.ts) als auch vom Push-Knopf
@@ -51,20 +51,25 @@ function assertNever(value: never): never {
   throw new Error(`unbehandelter Blockierungsgrund: ${String(value)}`);
 }
 
+const propertyNames = (keys: PageProperty[]): string => keys.map((key) => t(`property.${key}`)).join(", ");
+
 /** Wie describeOutcome fuer die Uebernahme einer belegten Seite. Auch hier ohne
  *  "sonst"-Fallback: jeder Grund bekommt seinen eigenen Satz, ein neuer bricht den
  *  Typecheck (s. assertNever unten). */
 export function describeAdopt(outcome: AdoptOutcome, wikiPath: string): string {
   if (outcome.kind === "adopted") return t("notice.adopted", wikiPath);
   if (outcome.reason === "content-differs") return t("notice.contentDiffers", wikiPath);
-  if (outcome.reason === "properties-differ") return t("notice.propertiesDiffer", wikiPath, outcome.differs.map((key) => t(`property.${key}`)).join(", "));
+  if (outcome.reason === "properties-differ") return t("notice.propertiesDiffer", wikiPath, propertyNames(outcome.differs));
   if (outcome.reason === "not-occupied") return t("notice.notOccupied", wikiPath);
   if (outcome.reason === "incomplete") return t("notice.incomplete", wikiPath);
   return assertNever(outcome.reason);
 }
 
 export function describePullOutcome(outcome: PullOutcome, wikiPath: string): string {
-  if (outcome.kind === "written") return t("notice.pulled", wikiPath);
+  if (outcome.kind === "written") {
+    if (outcome.differs === undefined) return t("notice.pulled", wikiPath);
+    return t("notice.pulledPropertiesDiffer", wikiPath, propertyNames(outcome.differs));
+  }
   if (outcome.kind === "changed") return t("notice.pullChanged", wikiPath);
   if (outcome.kind === "occupied") return t("notice.pullOccupied", wikiPath, outcome.vaultPath);
   return t("notice.pullSkipped", wikiPath);
