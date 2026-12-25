@@ -1253,10 +1253,11 @@ async function main(): Promise<void> {
       await new Promise((r) => setTimeout(r, 500));
       return true;
     `);
-    /** Der offene Dialog, im Hauptfenster oder im aktiven; leer, wenn keiner offen ist. */
-    const dialogText = (): Promise<{ titel: string; text: string }> => cdp.evaluate<{ titel: string; text: string }>(`
-      const m = activeDocument.querySelector(".modal-container") ?? document.querySelector(".modal-container");
-      return { titel: m?.querySelector(".modal-title")?.textContent ?? "", text: m?.textContent ?? "" };
+    /** Der oberste offene Dialog, im Hauptfenster oder im aktiven; leer, wenn keiner offen ist. `alle`: die Titel aller offenen, ein liegen gebliebener steht davor. */
+    const dialogText = (): Promise<{ titel: string; text: string; alle: string[] }> => cdp.evaluate<{ titel: string; text: string; alle: string[] }>(`
+      const offen = [...new Set([document, activeDocument])].flatMap((d) => [...d.querySelectorAll(".modal-container")]);
+      const titel = (m) => m?.querySelector(".modal-title")?.textContent ?? "";
+      return { titel: titel(offen.at(-1)), text: offen.at(-1)?.textContent ?? "", alle: offen.map(titel) };
     `);
     const wikiText = async (slug: string): Promise<string | null> => {
       const seite = await wiki!.find(slug);
@@ -1291,9 +1292,10 @@ async function main(): Promise<void> {
       if (!seite) bilanz.unmeasured(punkt, "Erster Push hat die Seite nicht angelegt.");
       else {
         await wiki.setForeignContent(seite.id, "Entfernt", "Fremde Fassung aus dem Wiki.\n");
-        const lauf = await cdp.evaluate<{ dialog: { text: string; cta: string } | null; gesehen: string[]; meldungen: string[] }>(`
+        const lauf = await cdp.evaluate<{ dialog: { text: string; cta: string } | null; gesehen: string[]; meldungen: string[]; fertig: boolean }>(`
           document.querySelectorAll(".notice").forEach((n) => n.remove());
           const gesehen = [];
+          let antwort = null;
           const meldungen = () => [...new Set([document, activeDocument])].flatMap((d) => [...d.querySelectorAll(".notice")]).map((n) => (n.textContent || "").trim());
           await app.vault.delete(app.vault.getAbstractFileByPath(${JSON.stringify(pfad)}));
           app.commands.executeCommandById(${JSON.stringify(`${PLUGIN_ID}:push-all-changes`)});
@@ -1310,20 +1312,19 @@ async function main(): Promise<void> {
             const eintrag = titel + " [" + [...m.querySelectorAll("button")].map((b) => (b.textContent || "").trim()).join(", ") + "] " + (weg ? (knopf(m, weg) ? "geklickt " + weg.source : "Knopf fehlt " + weg.source) : "gesucht") ;
             if (gesehen.at(-1) !== eintrag) gesehen.push(eintrag);
             if (weg) { knopf(m, weg)?.click(); await new Promise((r) => setTimeout(r, 400)); continue; }
-            const cta = m.querySelector(".mod-cta");
-            const antwort = { text, cta: cta?.textContent ?? "" };
+            // Weiter bis zur Schlussmeldung: "push all" fragt danach nach jeder Notiz, die frühere Punkte gelöscht haben (etwa "silent"), und deren Dialog stünde sonst über dem nächsten Punkt.
+            antwort = { text, cta: m.querySelector(".mod-cta")?.textContent ?? "" };
             knopf(m, /^keep$/i)?.click();
-            await new Promise((r) => setTimeout(r, 1000));
-            return { dialog: antwort, gesehen, meldungen: meldungen() };
+            await new Promise((r) => setTimeout(r, 400));
           }
-          return { dialog: null, gesehen, meldungen: meldungen() };
+          return { dialog: antwort, gesehen, meldungen: meldungen(), fertig: meldungen().some((t) => /^push done|^push fertig/i.test(t)) };
         `, { timeoutMs: 120_000 });
         const dialog = lauf.dialog;
         const spur = `Dialoge: ${lauf.gesehen.join(" | ") || "keine"} · Meldungen: ${lauf.meldungen.join(" | ").slice(0, 400) || "keine"}`;
         const inhalt = await wikiText(slug);
         const danach = await wiki.find(slug);
-        record(punkt, dialog !== null && /changed in the wiki/i.test(dialog.text) && dialog.cta === "Keep" && (inhalt ?? "").includes("Fremde Fassung") && danach?.isPublished !== false,
-          dialog === null ? `Entfernen-Dialog erschien nicht · ${spur}` : `Hauptknopf „${dialog.cta}“ · Hinweis: ${/changed in the wiki/i.test(dialog.text)} · Wiki behält die fremde Fassung: ${(inhalt ?? "").includes("Fremde Fassung")}`);
+        record(punkt, dialog !== null && lauf.fertig && /changed in the wiki/i.test(dialog.text) && dialog.cta === "Keep" && (inhalt ?? "").includes("Fremde Fassung") && danach?.isPublished !== false,
+          dialog === null ? `Entfernen-Dialog erschien nicht · ${spur}` : `Hauptknopf „${dialog.cta}“ · Hinweis: ${/changed in the wiki/i.test(dialog.text)} · Wiki behält die fremde Fassung: ${(inhalt ?? "").includes("Fremde Fassung")} · Sammel-Push zu Ende: ${lauf.fertig} · Dialoge: ${lauf.gesehen.length}`);
         await schliesseDialog(cdp);
       }
     }
@@ -1343,8 +1344,8 @@ async function main(): Promise<void> {
         const meldung = await fuehreCommandAus(cdp, pfad, `${PLUGIN_ID}:push-current-note`, 8000);
         const dialog = await dialogText();
         const danach = await wiki.find(slug);
-        record(punkt, geholt && /^conflict/i.test(dialog.titel) && danach?.title === "Titel aus dem Wiki",
-          `Pull „${pull.slice(0, 120)}“, Text geholt: ${geholt} · Dialog „${dialog.titel}“ · Meldung „${meldung.slice(0, 80)}“ · Titel im Wiki „${danach?.title ?? "Seite fehlt"}“`);
+        record(punkt, geholt && dialog.alle.length === 1 && /^conflict/i.test(dialog.titel) && danach?.title === "Titel aus dem Wiki",
+          `Pull „${pull.slice(0, 120)}“, Text geholt: ${geholt} · offene Dialoge: ${dialog.alle.map((x) => `„${x}“`).join(", ") || "keiner"} · Meldung „${meldung.slice(0, 80)}“ · Titel im Wiki „${danach?.title ?? "Seite fehlt"}“`);
         if (dialog.titel) await schliesseDialog(cdp);
       }
     }
