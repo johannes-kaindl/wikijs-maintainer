@@ -19,7 +19,7 @@ Obsidian plugin that publishes and syncs notes from one folder of your vault to 
 
 ## Requirements
 
-- Obsidian 1.15.1 or newer.
+- Obsidian 1.16.2 or newer.
 - A **Wiki.js 2.x** instance you can reach over HTTPS (plain `http` only after you allow it for that address in the settings).
 - An API key from a Wiki.js group with **write access to pages** (Administration → Groups → API Access).
 
@@ -69,7 +69,7 @@ Five commands, all from the command palette:
 
 ## Command line
 
-The plugin adds commands to Obsidian's command line interface (it has to be switched on in Obsidian's general settings; the interface exists since Obsidian 1.12.2, and this plugin needs 1.15.1 anyway). They run as `obsidian <command>`, work against the running desktop app and answer in English. For a vault that is not the default one, put `vault=<name>` **in front of** the command (otherwise the answer is `Error: Command … not found`). The exit code of `obsidian` is 0 even when a command fails: an error is a line starting with `Error: `, or, with `format=json`, `"ok": false`.
+The plugin adds commands to Obsidian's command line interface (it has to be switched on in Obsidian's general settings; the interface exists since Obsidian 1.12.2, and this plugin needs 1.16.2 anyway). They run as `obsidian <command>`, work against the running desktop app and answer in English. For a vault that is not the default one, put `vault=<name>` **in front of** the command (otherwise the answer is `Error: Command … not found`). The exit code of `obsidian` is 0 even when a command fails: an error is a line starting with `Error: `, or, with `format=json`, `"ok": false`.
 
 All of them only read. Pushing, pulling, importing, adopting a page and discarding a snapshot stay in the app.
 

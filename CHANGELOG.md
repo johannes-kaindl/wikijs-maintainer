@@ -4,6 +4,16 @@ All notable changes to this plugin. Format: [Keep a Changelog](https://keepachan
 
 ## [Unreleased]
 
+### Added
+
+- The help row in the settings has a new button, “Request a feature”.
+
+### Changed
+
+- The command that opens the sidebar is now called “Open sidebar”; your shortcut stays.
+- **Settings page:** the settings open as one overview with sections and a short value per row. The time limit is a number field instead of a slider; your stored value is kept.
+- Settings page grouped into sections with a native folder picker, a masked API key row and an inline connection test; the timeout field now stores exactly what it shows.
+
 ### Fixed
 
 - A title, description, tags or visibility changed in the wiki are no longer reset silently by the first push after a pull. The pull names what still differs, and the push asks before it overwrites it. In 0.6.0 this could publish a page again that had been set to unpublished in the wiki. The same applies to “Import existing wiki pages” with “Wiki wins”. Pages you fetched with 0.6.0 or earlier are covered as well: their first push compares them once and asks, instead of publishing a hidden page or clearing its description and tags.
@@ -22,16 +32,6 @@ All notable changes to this plugin. Format: [Keep a Changelog](https://keepachan
 ### Security
 
 - Security fix: the Wiki.js token is no longer sent over plain http to a foreign host without your explicit per-host permission. The conflict dialog now defaults to Cancel on Enter, and Keep local is marked as destructive.
-
-### Added
-
-- The help row in the settings has a new button, “Request a feature”.
-
-### Changed
-
-- The command that opens the sidebar is now called “Open sidebar”; your shortcut stays.
-- **Settings page:** the settings open as one overview with sections and a short value per row. The time limit is a number field instead of a slider; your stored value is kept.
-- Settings page grouped into sections with a native folder picker, a masked API key row and an inline connection test; the timeout field now stores exactly what it shows.
 
 ### Known limits
 

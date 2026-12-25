@@ -19,7 +19,7 @@ Obsidian-Plugin, das Notizen aus **einem** Ordner deines Vaults über die GraphQ
 
 ## Voraussetzungen
 
-- Obsidian 1.15.1 oder neuer.
+- Obsidian 1.16.2 oder neuer.
 - Eine **Wiki.js-2.x**-Instanz, die über HTTPS erreichbar ist (unverschlüsseltes `http` nur, wenn du es in den Einstellungen für diese Adresse erlaubst).
 - Einen API-Schlüssel aus einer Wiki.js-Gruppe mit **Schreibrecht auf Seiten** (Administration → Gruppen → API-Zugriff).
 
@@ -69,7 +69,7 @@ Fünf Befehle, alle über die Befehlspalette:
 
 ## Kommandozeile
 
-Das Plugin ergänzt die Kommandozeile von Obsidian um eigene Befehle (sie muss in den allgemeinen Einstellungen von Obsidian eingeschaltet sein; es gibt sie ab Obsidian 1.12.2, und dieses Plugin braucht ohnehin 1.15.1). Sie laufen als `obsidian <befehl>`, arbeiten gegen die laufende Desktop-App und antworten auf Englisch. Für einen Vault, der nicht der Standard-Vault ist, gehört `vault=<Name>` **vor** den Befehl (sonst lautet die Antwort `Error: Command … not found`). Der Exit-Code von `obsidian` ist auch bei einem Fehler 0: Ein Fehler ist eine Zeile, die mit `Error: ` beginnt, oder mit `format=json` ein `"ok": false`.
+Das Plugin ergänzt die Kommandozeile von Obsidian um eigene Befehle (sie muss in den allgemeinen Einstellungen von Obsidian eingeschaltet sein; es gibt sie ab Obsidian 1.12.2, und dieses Plugin braucht ohnehin 1.16.2). Sie laufen als `obsidian <befehl>`, arbeiten gegen die laufende Desktop-App und antworten auf Englisch. Für einen Vault, der nicht der Standard-Vault ist, gehört `vault=<Name>` **vor** den Befehl (sonst lautet die Antwort `Error: Command … not found`). Der Exit-Code von `obsidian` ist auch bei einem Fehler 0: Ein Fehler ist eine Zeile, die mit `Error: ` beginnt, oder mit `format=json` ein `"ok": false`.
 
 Alle Befehle lesen nur. Pushen, Pullen, Importieren, eine Seite übernehmen und einen Snapshot verwerfen bleiben in der App.
 

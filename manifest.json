@@ -2,7 +2,7 @@
   "id": "wikijs-maintainer",
   "name": "Wiki.js Maintainer",
   "version": "0.6.0",
-  "minAppVersion": "1.15.1",
+  "minAppVersion": "1.16.2",
   "description": "Publish and sync notes from a folder of your vault to a Wiki.js 2.x instance over GraphQL, with drift detection before every push.",
   "author": "Johannes Kaindl",
   "authorUrl": "https://github.com/johannes-kaindl",
