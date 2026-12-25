@@ -6,6 +6,7 @@ All notable changes to this plugin. Format: [Keep a Changelog](https://keepachan
 
 ### Fixed
 
+- A title, description, tags or visibility changed in the wiki are no longer reset silently by the first push after a pull. The pull names what still differs, and the push asks before it overwrites it. In 0.6.0 this could publish a page again that had been set to unpublished in the wiki. The same applies to “Import existing wiki pages” with “Wiki wins”.
 - “Keep local” in the conflict dialog writes nothing if the page changed again while the dialog was open.
 - Pulling a new wiki page keeps its description, tags and unpublished state, so the next push no longer clears them or publishes the page.
 - “Adopt page” also compares title, description, tags and visibility. Removing a note no longer touches a different page that now sits under its path, and the push report names blocked pages.
