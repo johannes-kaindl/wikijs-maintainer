@@ -6,8 +6,7 @@ All notable changes to this plugin. Format: [Keep a Changelog](https://keepachan
 
 ### Fixed
 
-- A title, description, tags or visibility changed in the wiki are no longer reset silently by the first push after a pull. The pull names what still differs, and the push asks before it overwrites it. In 0.6.0 this could publish a page again that had been set to unpublished in the wiki. The same applies to “Import existing wiki pages” with “Wiki wins”.
-- A note that was renamed and edited, or renamed while its page changed in the wiki, no longer creates a second page without a question. The push names the page that has lost its note and says whether the new one will be published.
+- A title, description, tags or visibility changed in the wiki are no longer reset silently by the first push after a pull. The pull names what still differs, and the push asks before it overwrites it. In 0.6.0 this could publish a page again that had been set to unpublished in the wiki. The same applies to “Import existing wiki pages” with “Wiki wins”. Pages you pulled with 0.6.0 or earlier are not covered yet: enter properties you changed in the wiki in the note before the first push.
 - If the keychain cannot be read when Obsidian starts, saving another setting no longer deletes the stored API key.
 - “Keep local” in the conflict dialog writes nothing if the page changed again while the dialog was open.
 - Pulling a new wiki page keeps its description, tags and unpublished state, so the next push no longer clears them or publishes the page.

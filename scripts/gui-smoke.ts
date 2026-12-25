@@ -101,7 +101,6 @@ const PUNKTE = [
   "25. Echtes Speichern: der API-Schlüssel steht nicht in data.json",
   "26. Entfernen einer im Wiki geänderten Seite: Dialog sagt es, Behalten ist Hauptknopf, das Wiki bleibt unberührt",
   "27. Titel im Wiki geändert, dann Pull und Push: der Push fragt, der Titel im Wiki bleibt",
-  "28. Notiz umbenannt und zugleich geändert: der Push nennt die alte Seite und legt ohne Ja keine zweite an",
 ] as const;
 
 const bilanz = createBilanz({ punkte: PUNKTE });
@@ -1247,7 +1246,7 @@ async function main(): Promise<void> {
         `data.json: ${ablage.inData} · Schlüsselbund der Instanz: ${ablage.imBund} · Dateien im Vault mit dem Schlüssel: ${treffer.length}`);
     }
 
-    // --- Helfer der Punkte 23, 26, 27 und 28 (19 bis 22 prüften den CLI-Befehl push, der nicht mehr angemeldet ist) ---
+    // --- Helfer der Punkte 23, 26 und 27 (19 bis 22 prüften den CLI-Befehl push, der nicht mehr angemeldet ist) ---
     const schreibeNotiz = (pfad: string, body: string): Promise<boolean> => cdp.evaluate<boolean>(`
       const old = app.vault.getAbstractFileByPath(${JSON.stringify(pfad)});
       if (old) await app.vault.modify(old, ${JSON.stringify(body)}); else await app.vault.create(${JSON.stringify(pfad)}, ${JSON.stringify(body)});
@@ -1347,27 +1346,6 @@ async function main(): Promise<void> {
         record(punkt, geholt && /^conflict/i.test(dialog.titel) && danach?.title === "Titel aus dem Wiki",
           `Pull „${pull.slice(0, 120)}“, Text geholt: ${geholt} · Dialog „${dialog.titel}“ · Meldung „${meldung.slice(0, 80)}“ · Titel im Wiki „${danach?.title ?? "Seite fehlt"}“`);
         if (dialog.titel) await schliesseDialog(cdp);
-      }
-    }
-    // --- 28. Umbenannt und zugleich geändert ----------------------------------
-    {
-      const punkt = PUNKTE.find((n) => n.startsWith("28."))!;
-      const pfad = notePath("alter-name");
-      const neu = notePath("neuer-name");
-      await schreibeNotiz(pfad, "# Rezept\n\nZwiebeln fein hacken, in Butter glasig dünsten und mit Brühe ablöschen.\n");
-      await fuehreCommandAus(cdp, pfad, `${PLUGIN_ID}:push-current-note`);
-      if (!(await wiki.find(`${PREFIX}-alter-name`))) bilanz.unmeasured(punkt, "Erster Push hat die Seite nicht angelegt.");
-      else {
-        await cdp.evaluate(`await app.fileManager.renameFile(app.vault.getAbstractFileByPath(${JSON.stringify(pfad)}), ${JSON.stringify(neu)}); return true;`);
-        await schreibeNotiz(neu, "# Rezept\n\nZwiebeln fein hacken, in Butter glasig dünsten und mit Brühe ablöschen. Dazu Brot.\n");
-        const meldung = await fuehreCommandAus(cdp, neu, `${PLUGIN_ID}:push-current-note`, 8000);
-        const dialog = await dialogText();
-        if (dialog.titel) await schliesseDialog(cdp);
-        await new Promise((r) => setTimeout(r, 1500));
-        const zweite = await wiki.find(`${PREFIX}-neuer-name`);
-        const alte = await wiki.find(`${PREFIX}-alter-name`);
-        record(punkt, dialog.text.includes(`${PREFIX}-alter-name`) && zweite === undefined && alte !== undefined,
-          `Dialog „${dialog.titel}“ nennt die alte Seite: ${dialog.text.includes(`${PREFIX}-alter-name`)} · Meldung „${meldung.slice(0, 80)}“ · zweite Seite: ${zweite === undefined ? "keine" : "angelegt"} · alte Seite da: ${alte !== undefined}`);
       }
     }
     // --- 24./25. Echtes Speichern (ohne die Sperren des Laufs) ---------------
