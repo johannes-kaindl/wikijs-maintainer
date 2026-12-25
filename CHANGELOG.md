@@ -33,6 +33,10 @@ All notable changes to this plugin. Format: [Keep a Changelog](https://keepachan
 - **Settings page:** the settings open as one overview with sections and a short value per row. The time limit is a number field instead of a slider; your stored value is kept.
 - Settings page grouped into sections with a native folder picker, a masked API key row and an inline connection test; the timeout field now stores exactly what it shows.
 
+### Known limits
+
+- If another device still runs version 0.6.0 or earlier and saves its settings, this device can use an older API key after the next start, without a notice, if the keychain still holds one; otherwise the key field is empty. Enter the API key again in both cases, and update the plugin on all devices.
+
 ## [0.6.0] — 2026-12-06
 
 ### Added
