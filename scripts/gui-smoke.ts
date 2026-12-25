@@ -33,7 +33,6 @@
  * security add-generic-password -U -s wikijs-maintainer-smoke -a https://… -w
  * npm run smoke:gui -- --port <port> --echt
  * npm run smoke:gui -- --port <port> --umgebung     # Wegwerf-Instanz: WIKIJS_URL + WIKIJS_TOKEN aus der Umgebung
- * OBSIDIAN_CLI_HOME=<fremdes HOME der Zweitinstanz> OBSIDIAN_SHELL=<Programm>   # sonst sind die CLI-Punkte „nichts gemessen“
  * npm run smoke:gui -- --port <port>                # gegen Stub, Vault-Name: wikijs-maintainer
  * npm run smoke:gui -- --port <port> --live         # gegen die konfigurierte Wiki-Instanz
  * npm run smoke:gui -- --port <port> --keep         # Testnotizen stehen lassen
