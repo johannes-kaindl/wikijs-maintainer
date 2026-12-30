@@ -1426,10 +1426,18 @@ async function main(): Promise<void> {
         const notiz = await cdp.evaluate<string>(`return await app.vault.read(app.vault.getAbstractFileByPath(${JSON.stringify(seite.pfad)}));`);
         await schreibeNotiz(seite.pfad, `${notiz.replace(/\n*$/, "")}\n\nNoch eine Zeile.\n`);
         const push = await fuehreCommandAus(cdp, seite.pfad, `${PLUGIN_ID}:push-current-note`, 8000);
+        // Titel und Beschreibung stehen im Wiki anders: der Push fragt erst, „Lokal behalten“ schreibt.
+        const dialog = await dialogText();
+        if (dialog.titel) {
+          await cdp.evaluate(`const m = [...new Set([document, activeDocument])].flatMap((d) => [...d.querySelectorAll(".modal-container")]).at(-1);
+            [...(m?.querySelectorAll("button") ?? [])].find((b) => /keep local|lokal behalten/i.test(b.textContent || ""))?.click();
+            await new Promise((r) => setTimeout(r, 2000)); return true;`);
+          if ((await dialogText()).titel) await schliesseDialog(cdp);
+        }
         const drueben = (await wikiText(seite.slug)) ?? "";
         const stillgelegt = notiz.includes("\u2060") && !notiz.includes(abfrage);
         const zurueck = drueben.includes("Noch eine Zeile") && drueben.includes(abfrage) && !drueben.includes("\u2060");
-        record(punkt, stillgelegt && zurueck, `Abfrage in der Notiz als Text: ${stillgelegt} · im Wiki wieder ohne Zeichen: ${zurueck} · Pull „${pull.slice(0, 80)}“ · Push „${push.slice(0, 80)}“`);
+        record(punkt, stillgelegt && zurueck, `Abfrage in der Notiz als Text: ${stillgelegt} · im Wiki wieder ohne Zeichen: ${zurueck} · Pull „${pull.slice(0, 80)}“ · Push „${push.slice(0, 80)}“ · Dialog „${dialog.titel}“`);
       }
     }
     // --- 31. Pull, der nicht gesichert werden kann ------------------------------
