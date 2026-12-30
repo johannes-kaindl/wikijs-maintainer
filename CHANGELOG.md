@@ -4,6 +4,29 @@ All notable changes to this plugin. Format: [Keep a Changelog](https://keepachan
 
 ## [Unreleased]
 
+### Changed
+
+- If `data.json` is there but cannot be read (damaged or half synced), the plugin does not start. Until now it started with default settings. The file stays as it is. A notice names it and offers “Start over with default settings”, which keeps the damaged file under another name. As soon as a readable version arrives, for example from Obsidian Sync, the plugin starts by itself.
+- Text from the wiki stays text in your notes: queries and commands of other plugins, such as Dataview or Templater, in a page you pull or import are not run. In rare places an invisible character (U+2060) is added for this. It is never sent to the wiki, not even when you change the note right next to it.
+
+### Fixed
+
+- A page you pull counts as synced only once its text is saved in your note. Until now Obsidian could save the older text over it, and the next sync offered to push that older text to the wiki. If the note cannot be saved, the message says so and names the note.
+- A note that was renamed and edited, or renamed while its page changed in the wiki, no longer creates a second page without a question. The push names the page that has lost its note, says whether that page was set to unpublished or is gone, and whether the new one will be published. In “Push all changes” the question can also stop the rest of the run. The command line action `plan` names such pages. **Limit:** after you unpublish or delete the page in the removal dialog, a later push no longer knows that the note came from it and does not ask.
+- If Obsidian saves an open note at the moment the plugin writes into it, for example because you switch to another note, a pulled text is no longer lost. When a note is shown in two views, the one you type in saves first.
+- A note that is not stored as UTF-8 text, for example in Latin-1, is no longer changed, and the message says why. Until now pulling a page into it replaced its umlauts and other special characters for good.
+- Pulling a page beside a numbered list no longer changes the numbers of your own lines. Until now `24. December` could become `6. December`.
+- A change that shortens the properties of an open note, or that concerns the property your cursor is in, now reaches the note.
+- If a settings change cannot be saved, for example on a full disk, a notice says so. Until now it was lost without a message when Obsidian closed.
+- Settings are no longer lost or overwritten without a notice in a few rare cases, for example when a damaged settings file arrives from another device.
+- A wiki address that cannot be read gets a message that says so.
+- Command line: a control character in an answer can no longer clear the terminal or cover earlier lines.
+
+### Security
+
+- On the desktop a request that carries data no longer follows a redirect to another server; it stops with an error. Enter the final address of your wiki as **Wiki URL**.
+- Error messages no longer repeat the address of the wiki as typed, with a user name or password in it, and a failed request on the phone no longer quotes such a value from the message of the system.
+
 ## [0.7.0] — 2026-12-25
 
 ### Added

@@ -101,6 +101,10 @@ const PUNKTE = [
   "25. Echtes Speichern: der API-Schlüssel steht nicht in data.json",
   "26. Entfernen einer im Wiki geänderten Seite: Dialog sagt es, Behalten ist Hauptknopf, das Wiki bleibt unberührt",
   "27. Titel im Wiki geändert, dann Pull und Push: der Push fragt, der Titel im Wiki bleibt",
+  "28. Notiz umbenannt und zugleich geändert: der Push nennt die alte Seite und legt ohne Ja keine zweite an",
+  "29. Pull in eine Notiz, die nicht in UTF-8 gespeichert ist: die Datei bleibt Byte für Byte, die Meldung nennt den Grund",
+  "30. Abfrage aus dem Wiki bleibt in der Notiz Text, ins Wiki geht sie ohne das unsichtbare Zeichen zurück",
+  "31. Pull, der nicht gesichert werden kann: die Meldung sagt es, die Datei bleibt",
 ] as const;
 
 const bilanz = createBilanz({ punkte: PUNKTE });
@@ -1246,7 +1250,7 @@ async function main(): Promise<void> {
         `data.json: ${ablage.inData} · Schlüsselbund der Instanz: ${ablage.imBund} · Dateien im Vault mit dem Schlüssel: ${treffer.length}`);
     }
 
-    // --- Helfer der Punkte 23, 26 und 27 (19 bis 22 prüften den CLI-Befehl push, der nicht mehr angemeldet ist) ---
+    // --- Helfer der Punkte 23 und 26 bis 31 (19 bis 22 prüften den CLI-Befehl push, der nicht mehr angemeldet ist) ---
     const schreibeNotiz = (pfad: string, body: string): Promise<boolean> => cdp.evaluate<boolean>(`
       const old = app.vault.getAbstractFileByPath(${JSON.stringify(pfad)});
       if (old) await app.vault.modify(old, ${JSON.stringify(body)}); else await app.vault.create(${JSON.stringify(pfad)}, ${JSON.stringify(body)});
@@ -1347,6 +1351,107 @@ async function main(): Promise<void> {
         record(punkt, geholt && dialog.alle.length === 1 && /^conflict/i.test(dialog.titel) && danach?.title === "Titel aus dem Wiki",
           `Pull „${pull.slice(0, 120)}“, Text geholt: ${geholt} · offene Dialoge: ${dialog.alle.map((x) => `„${x}“`).join(", ") || "keiner"} · Meldung „${meldung.slice(0, 80)}“ · Titel im Wiki „${danach?.title ?? "Seite fehlt"}“`);
         if (dialog.titel) await schliesseDialog(cdp);
+      }
+    }
+    // --- 28. Umbenannt und zugleich geändert ----------------------------------
+    {
+      const punkt = PUNKTE.find((n) => n.startsWith("28."))!;
+      const pfad = notePath("alter-name");
+      const neu = notePath("neuer-name");
+      await schreibeNotiz(pfad, "# Rezept\n\nZwiebeln fein hacken, in Butter glasig dünsten und mit Brühe ablöschen.\n");
+      await fuehreCommandAus(cdp, pfad, `${PLUGIN_ID}:push-current-note`);
+      if (!(await wiki.find(`${PREFIX}-alter-name`))) bilanz.unmeasured(punkt, "Erster Push hat die Seite nicht angelegt.");
+      else {
+        await cdp.evaluate(`await app.fileManager.renameFile(app.vault.getAbstractFileByPath(${JSON.stringify(pfad)}), ${JSON.stringify(neu)}); return true;`);
+        await schreibeNotiz(neu, "# Rezept\n\nZwiebeln fein hacken, in Butter glasig dünsten und mit Brühe ablöschen. Dazu Brot.\n");
+        const meldung = await fuehreCommandAus(cdp, neu, `${PLUGIN_ID}:push-current-note`, 8000);
+        const dialog = await dialogText();
+        if (dialog.titel) await schliesseDialog(cdp);
+        await new Promise((r) => setTimeout(r, 1500));
+        const zweite = await wiki.find(`${PREFIX}-neuer-name`);
+        const alte = await wiki.find(`${PREFIX}-alter-name`);
+        record(punkt, dialog.text.includes(`${PREFIX}-alter-name`) && zweite === undefined && alte !== undefined,
+          `Dialog „${dialog.titel}“ nennt die alte Seite: ${dialog.text.includes(`${PREFIX}-alter-name`)} · Meldung „${meldung.slice(0, 80)}“ · zweite Seite: ${zweite === undefined ? "keine" : "angelegt"} · alte Seite da: ${alte !== undefined}`);
+      }
+    }
+    // --- Helfer der Punkte 29 bis 31: eine Seite anlegen, im Wiki fremd ändern ---
+    const angelegt = async (name: string, body: string): Promise<{ pfad: string; slug: string; id: number } | null> => {
+      const pfad = notePath(name);
+      const slug = `${PREFIX}-${name}`;
+      await schreibeNotiz(pfad, body);
+      await fuehreCommandAus(cdp, pfad, `${PLUGIN_ID}:push-current-note`);
+      const seite = await wiki!.find(slug);
+      return seite ? { pfad, slug, id: seite.id } : null;
+    };
+    const bytes = (pfad: string): Promise<string> => cdp.evaluate<string>(`return Array.from(new Uint8Array(await app.vault.adapter.readBinary(${JSON.stringify(pfad)}))).join(",");`);
+    /** Pull auf die Notiz; liest alle Meldungen, bis eine zum Muster passt (Obsidian kann vorher eine eigene zeigen). */
+    const pullBis = async (pfad: string, muster: RegExp): Promise<string> => {
+      let alle = await fuehreCommandAus(cdp, pfad, `${PLUGIN_ID}:pull-current-note`);
+      const ende = Date.now() + 10_000;
+      while (!muster.test(alle) && Date.now() < ende) {
+        await new Promise((r) => setTimeout(r, 200));
+        alle = await cdp.evaluate<string>(`return [...new Set([document, activeDocument])].flatMap((d) => [...d.querySelectorAll(".notice")]).map((n) => (n.textContent || "").trim()).join(" | ");`);
+      }
+      return alle;
+    };
+    // --- 29. Pull in eine Notiz in Latin-1 -------------------------------------
+    {
+      const punkt = PUNKTE.find((n) => n.startsWith("29."))!;
+      // U+FFFD liest Obsidian auch aus einem einzelnen Latin-1-Byte: der Abgleichsstand passt danach noch zur Notiz.
+      const seite = await angelegt("latin1", "# Latin\n\nCaf\uFFFD bleibt.\n");
+      if (!seite) bilanz.unmeasured(punkt, "Erster Push hat die Seite nicht angelegt.");
+      else {
+        await cdp.evaluate(`const a = app.vault.adapter; const b = Array.from(new Uint8Array(await a.readBinary(${JSON.stringify(seite.pfad)})));
+          for (let i = b.length - 3; i >= 0; i--) if (b[i] === 0xEF && b[i + 1] === 0xBF && b[i + 2] === 0xBD) b.splice(i, 3, 0xE9);
+          await a.writeBinary(${JSON.stringify(seite.pfad)}, new Uint8Array(b).buffer); await new Promise((r) => setTimeout(r, 1500)); return true;`);
+        const vorher = await bytes(seite.pfad);
+        await wiki.setForeignContent(seite.id, "Latin", "Fremde Fassung aus dem Wiki.\n");
+        const meldung = await pullBis(seite.pfad, /UTF-8/);
+        await new Promise((r) => setTimeout(r, 2500));
+        const gleich = (await bytes(seite.pfad)) === vorher;
+        record(punkt, /(^|,)233(,|$)/.test(vorher) && gleich && /UTF-8/.test(meldung), `Latin-1-Byte in der Datei: ${/(^|,)233(,|$)/.test(vorher)} · Datei unverändert: ${gleich} · Meldung „${meldung.slice(0, 160)}“`);
+      }
+    }
+    // --- 30. Fremder Text bleibt Text ------------------------------------------
+    {
+      const punkt = PUNKTE.find((n) => n.startsWith("30."))!;
+      const seite = await angelegt("abfrage", "# Abfrage\n\nErste Fassung.\n");
+      if (!seite) bilanz.unmeasured(punkt, "Erster Push hat die Seite nicht angelegt.");
+      else {
+        const abfrage = "`= this.file.name`";
+        await wiki.setForeignContent(seite.id, "Abfrage", `Aus dem Wiki: ${abfrage}\n`);
+        const pull = await fuehreCommandAus(cdp, seite.pfad, `${PLUGIN_ID}:pull-current-note`);
+        await new Promise((r) => setTimeout(r, 1500));
+        const notiz = await cdp.evaluate<string>(`return await app.vault.read(app.vault.getAbstractFileByPath(${JSON.stringify(seite.pfad)}));`);
+        await schreibeNotiz(seite.pfad, `${notiz.replace(/\n*$/, "")}\n\nNoch eine Zeile.\n`);
+        const push = await fuehreCommandAus(cdp, seite.pfad, `${PLUGIN_ID}:push-current-note`, 8000);
+        const drueben = (await wikiText(seite.slug)) ?? "";
+        const stillgelegt = notiz.includes("\u2060") && !notiz.includes(abfrage);
+        const zurueck = drueben.includes("Noch eine Zeile") && drueben.includes(abfrage) && !drueben.includes("\u2060");
+        record(punkt, stillgelegt && zurueck, `Abfrage in der Notiz als Text: ${stillgelegt} · im Wiki wieder ohne Zeichen: ${zurueck} · Pull „${pull.slice(0, 80)}“ · Push „${push.slice(0, 80)}“`);
+      }
+    }
+    // --- 31. Pull, der nicht gesichert werden kann ------------------------------
+    {
+      const punkt = PUNKTE.find((n) => n.startsWith("31."))!;
+      const seite = await angelegt("voll", "# Voll\n\nErste Fassung.\n");
+      if (!seite) bilanz.unmeasured(punkt, "Erster Push hat die Seite nicht angelegt.");
+      else {
+        await wiki.setForeignContent(seite.id, "Voll", "Fremde Fassung aus dem Wiki.\n");
+        const vorher = await bytes(seite.pfad);
+        let meldung = "";
+        try {
+          // Jedes Schreiben dieser einen Datei scheitert wie bei voller Platte.
+          await cdp.evaluate(`const a = app.vault.adapter; window.__wikijsDisk = { write: a.write, process: a.process };
+            for (const name of ["write", "process"]) a[name] = function (p, ...rest) { return p === ${JSON.stringify(seite.pfad)} ? Promise.reject(new Error("ENOSPC: no space left on device")) : window.__wikijsDisk[name].call(this, p, ...rest); };
+            return true;`);
+          meldung = await pullBis(seite.pfad, /not saved|nicht gesichert/i);
+          await new Promise((r) => setTimeout(r, 500));
+        } finally {
+          await cdp.evaluate(`const s = window.__wikijsDisk; if (s) { app.vault.adapter.write = s.write; app.vault.adapter.process = s.process; } delete window.__wikijsDisk; return true;`);
+        }
+        const gleich = (await bytes(seite.pfad)) === vorher;
+        record(punkt, /not saved|nicht gesichert/i.test(meldung) && gleich, `Meldung „${meldung.slice(0, 160)}“ · Datei unverändert: ${gleich}`);
       }
     }
     // --- 24./25. Echtes Speichern (ohne die Sperren des Laufs) ---------------

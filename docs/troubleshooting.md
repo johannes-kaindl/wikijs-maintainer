@@ -38,9 +38,9 @@ The **API key** field masks its content on purpose, so the key is not readable i
 
 > The wiki could not be reached: …
 
-**Cause:** the address is wrong, the server is down, or the request timed out. The text after the colon is the underlying reason.
+**Cause:** the address is wrong, the server is down, or the request timed out. The text after the colon is the underlying reason. `redirect to another origin refused` means that the address redirects to another server: the plugin does not send your data there.
 
-**Fix:** check **Wiki URL** — base address only, no `/graphql`. If the wiki is slow, raise **Request timeout** (5 to 120 seconds, default 30).
+**Fix:** check **Wiki URL** — the final address, base only, no `/graphql`. If the wiki is slow, raise **Request timeout** (5 to 120 seconds, default 30).
 
 ## A page is blocked
 
@@ -97,6 +97,28 @@ The sync status view shows *Ambiguous note name: …* with the hint *[[…]] sta
 > network/dns-setup still has a local note or a wiki page — its snapshot is still needed.
 
 **Cause:** you pressed **Discard snapshot** on a row where the note or the page still exists. Only a **Stale snapshot** row — note and page both gone — can be discarded.
+
+## The change to a note was not saved
+
+> The change to “…” was not saved.
+
+**Cause:** the note could not be written to disk, for example because the disk is full or another program holds the file. The page does not count as synced.
+
+**Fix:** check the note, free the file and run **Pull current note from wiki** again.
+
+## Wiki.js Maintainer does not start
+
+> Wiki.js Maintainer has not started, because its settings file cannot be read (…).
+
+**Cause:** the plugin's `data.json` is damaged, only half synced or held by another program. Until it can be read, the commands, the sync status view and the settings tab are missing. The file stays as it is. If you closed the notice, **Wiki.js Maintainer: Check settings file** in the command palette shows it again.
+
+**Fix:** if a sync is still running or another program is using the file, let it finish. Otherwise restore the file from a backup or from the version history of Obsidian Sync. Wiki.js Maintainer then starts by itself.
+
+If there is no good version, press **Start over with default settings** in the notice. Enter the server address, the API key and the folder for your pages again. Your notes stay. Your synced devices get the new settings too. The damaged file stays in the plugin folder as `data-unreadable-….json`. It can contain an API key, so delete it when you no longer need it.
+
+> Wiki.js Maintainer: The damaged settings file could not be renamed, so nothing was changed (…).
+
+**Fix:** check whether the file is write-protected or in use by another program, then run **Wiki.js Maintainer: Check settings file** and try again.
 
 ## Getting help
 
