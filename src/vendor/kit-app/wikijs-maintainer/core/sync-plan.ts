@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.169.0, src/apps/wikijs-maintainer/core/sync-plan.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.172.0, src/apps/wikijs-maintainer/core/sync-plan.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Die Zustandsmaschine aus Spec § 3. Pure und ohne I/O: sie bekommt drei Listen und
 // gibt eine Liste zurueck. Genau deshalb ist jede Zeile der Spec-Tabelle ein Test,
 // der in Millisekunden laeuft — ohne Wiki, ohne Vault, ohne Obsidian.
@@ -6,6 +6,8 @@ import type { WikiRemotePage } from "../../../kit/wikijs-api";
 import { planThreeWay, type ThreeWayState } from "../../../kit/three-way-plan";
 import type { Snapshot } from "./snapshot";
 import { plainNoteText } from "../../../kit/note-edit";
+import { unquietValue } from "../../../kit/quiet-marks";
+import { withFormerPages } from "./former-pages";
 
 export interface LocalPage {
   vaultPath: string;
@@ -31,6 +33,12 @@ export type SyncState =
   | "moved"
   | "unchanged";
 
+/** Eine abgeglichene Seite, deren Notiz fehlt. Ob es sie im Wiki noch gibt, sagt erst die Abfrage mit `pageId`: unter ihrem alten Pfad fehlt auch eine nur verschobene. */
+export interface FormerPage {
+  wikiPath: string;
+  pageId: number;
+}
+
 export interface SyncEntry {
   wikiPath: string;
   state: SyncState;
@@ -40,6 +48,9 @@ export interface SyncEntry {
   snapshot?: Snapshot;
   /** Nur bei `moved`: der Wiki-Pfad, unter dem die Seite bisher stand (Snapshot und Wiki-Seite). */
   movedFrom?: string;
+  /** Nur bei `create`: Wiki-Pfade abgeglichener Seiten, deren Notiz fehlt und von denen diese stammen kann (umbenannt und zugleich geaendert). Der Push
+   *  legt dann nichts ohne Rueckfrage an (`former-pages.ts`). */
+  formerPages?: FormerPage[];
 }
 
 export interface PlanInput {
@@ -73,16 +84,16 @@ const WIKI_STATE: Record<ThreeWayState, SyncState> = {
  *  und Snapshots tragen keine Sprache; sie gehoeren zur eingestellten, und eine Seite in fremder Sprache ist fuer diesen Plan nicht vorhanden.
  *  Umbenennungen (`moved`) erkennt der Baustein konservativ: gleicher Rohtext, nicht leer, eindeutig in beide Richtungen, Wiki-Seite seit dem Snapshot unveraendert. */
 export function planSync(input: PlanInput): SyncEntry[] {
-  return planThreeWay<LocalPage, Snapshot, RemotePage>({
+  const entries = planThreeWay<LocalPage, Snapshot, RemotePage>({
     locals: input.locals,
     snapshots: input.snapshots,
     remotes: input.remotes,
-    // Verglichen ohne BOM und mit LF: ein Pull schreibt in den Zeilenenden der Notiz (`swapNote`), der Snapshot hält den Text davor.
-    local: { key: (l) => l.wikiPath, content: (l) => plainNoteText(l.raw) },
-    snapshot: { key: (s) => s.wikiPath, content: (s) => plainNoteText(s.raw), revision: (s) => s.remoteUpdatedAt },
+    // Verglichen ohne BOM und mit LF: ein Pull schreibt in den Zeilenenden der Notiz (`swapNote`), der Snapshot hält den Text davor. Ebenso ohne das unsichtbare Zeichen von `quiet-marks`.
+    local: { key: (l) => l.wikiPath, content: (l) => unquietValue(plainNoteText(l.raw)) },
+    snapshot: { key: (s) => s.wikiPath, content: (s) => unquietValue(plainNoteText(s.raw)), revision: (s) => s.remoteUpdatedAt },
     remote: { key: (r) => r.path, revision: (r) => r.updatedAt, namespace: (r) => r.locale },
     namespace: input.locale,
-  }).map((e) => ({
+  }).map((e): SyncEntry => ({
     wikiPath: e.key,
     state: withOpenProperties(WIKI_STATE[e.state], e.snapshot),
     pageId: e.snapshot?.pageId ?? e.remote?.id,
@@ -91,6 +102,7 @@ export function planSync(input: PlanInput): SyncEntry[] {
     snapshot: e.snapshot,
     ...(e.movedFrom === undefined ? {} : { movedFrom: e.movedFrom }),
   }));
+  return withFormerPages(entries);
 }
 
 /** Eine Seite, deren Eigenschaften nach dem Pull noch abweichen, ist weiter im Wiki geaendert; mit einer lokalen Aenderung dazu ein Konflikt. */

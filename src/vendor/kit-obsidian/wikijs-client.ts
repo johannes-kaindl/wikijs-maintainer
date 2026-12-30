@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.169.0, src/obsidian/wikijs-client.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.172.0, src/obsidian/wikijs-client.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /**
  * wikijs-client — GraphQL-Client für Wiki.js 2.x über `requestUrl` (Seiten listen, lesen, anlegen, ändern, verschieben, depublizieren, löschen).
  * `requestUrl` kennt weder Timeout noch Abbruch, deshalb läuft jeder Aufruf durch `requestWithTimeout` (Frist, Fehler als Wert, auch ein
@@ -29,6 +29,7 @@ export interface WikiClientMessages {
   invalidToken: string;
   /** Der Schlüssel wurde nicht über unverschlüsseltes http geschickt (Host als `host:port`). */
   insecureHttp: (host: string) => string;
+  badAddress: string;
   timeout: (ms: number) => string;
   noData: string;
   unknownReason: string;
@@ -42,6 +43,7 @@ export type WikiAction = "create" | "update" | "unpublish" | "move" | "delete";
 const ACTION: Record<WikiAction, string> = { create: "Create", update: "Update", unpublish: "Unpublish", move: "Move", delete: "Delete" };
 
 export const WIKI_CLIENT_MESSAGES: WikiClientMessages = {
+  badAddress: "The address of the wiki cannot be read. Check it in the settings; nothing was sent.",
   invalidToken: "The API key contains characters outside Latin-1; header values are byte strings.",
   insecureHttp: (host) => `The API key was not sent to ${host} because the address is unencrypted (http). If this is a server in your own network, allow it in the settings.`,
   timeout: (ms) => `No answer within ${ms} ms`,
@@ -132,8 +134,10 @@ export class WikiClient {
 
   private async gql<T>(query: string, variables: Record<string, unknown> = {}): Promise<T> {
     // Die eine Stelle, durch die jede Anfrage geht: hier endet ein Schlüssel, der sonst im Klartext ins Netz ginge. Ohne Anfrage, ohne Schlüssel im Text.
+    // Zuerst die Lesbarkeit: eine unlesbare Adresse kann ein Passwort tragen und steht deshalb nie in der Meldung.
+    if (!URL.canParse(this.endpoint)) throw new WikiError("invalid", this.messages.badAddress);
     if (!mayCarryCredentials(this.endpoint, this.opts.allowInsecureHttp === true)) {
-      throw new WikiError("invalid", this.messages.insecureHttp(URL.canParse(this.endpoint) ? new URL(this.endpoint).host : this.opts.baseUrl));
+      throw new WikiError("invalid", this.messages.insecureHttp(new URL(this.endpoint).host));
     }
     if (hasNonLatin1(this.opts.token)) {
       throw new WikiError("invalid", this.messages.invalidToken);

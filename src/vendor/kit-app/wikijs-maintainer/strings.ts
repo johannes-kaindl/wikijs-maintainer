@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.169.0, src/apps/wikijs-maintainer/strings.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.172.0, src/apps/wikijs-maintainer/strings.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // UI-Strings. EN ist kanonisch (PROF-OBS-07), DE gleichwertig gepflegt. Der Test in
 // tests/settings.test.ts erzwingt Schluesselgleichheit — eine Sprache nachzuziehen
 // vergisst man sonst genau einmal pro Feature.
@@ -6,6 +6,7 @@ export const WIKIJS_MAINTAINER_STRINGS = {
   en: {
     "settings.url": "Wiki URL",
     "settings.url.desc": "Base URL of your Wiki.js instance, without /graphql.",
+    "notice.keyServerChanged": "Another device changed the wiki address to {0}. The API key stored on this device is not used for it; enter the one that belongs to it in the settings.",
     "notice.keyConflict": "Two different API keys are stored in the keychain. Enter the key again in the settings.",
     "notice.keyInFile": "The API key could not be stored in the keychain, so it is still in plain text in data.json. Enter it again in the settings.",
     "settings.key.inFile": "Right now the key is in plain text in data.json, because the keychain did not take it. Enter it again to move it.",
@@ -41,6 +42,7 @@ export const WIKIJS_MAINTAINER_STRINGS = {
     "notice.pullOccupied": "{0}: another note already lies at {1}, nothing was written.",
     "notice.created": "Created: {0}",
     "notice.unchanged": "Unchanged: {0}",
+    "notice.formerPage": "Nothing created at {0}: the note matches a page that has lost its note: {1}. To move that page, give the note its old name back, sync it, then rename it without other changes.",
     "notice.drift": "Blocked: {0} changed on the wiki since the last plan — no push.",
     "notice.occupied": "Blocked: {0} already exists on the wiki under another page.",
     "notice.collision": "Blocked: {0} is claimed by more than one local file.",
@@ -60,6 +62,15 @@ export const WIKIJS_MAINTAINER_STRINGS = {
     "conflict.keepLocal": "Keep local",
     "conflict.keepRemote": "Keep remote",
     "conflict.cancel": "Cancel",
+    "create.title": "Create another page?",
+    "create.body": "There is no page at {0} yet, but this note matches a page that has lost its note, by name, title or text: {1}. If you renamed the note, that page stays as it is and a second one is created.",
+    "create.published": "The new page will be published.",
+    "create.unpublished": "The new page will not be published, as the note says (wiki_published: false).",
+    "create.wasUnpublished": "Set to unpublished in the wiki: {0}. Its text may be meant to stay hidden.",
+    "create.wasGone": "Deleted in the wiki, or not readable with this API key: {0}.",
+    "create.skip": "Leave out",
+    "create.stop": "Stop push",
+    "create.ok": "Create new page",
     "removal.title": "Removed locally",
     "removal.changed": "This page was changed in the wiki since your last sync. Deleting or unpublishing also affects those changes.",
     "removal.body": "{0} no longer exists in the sync folder. What should happen to it on the wiki?",
@@ -73,6 +84,7 @@ export const WIKIJS_MAINTAINER_STRINGS = {
     "report.errorLine": "  · {0}: {1}",
     "report.errorsMore": "  · … and {0} more",
     "report.blockedPages": "Blocked: {0}",
+    "report.notReached": "Stopped at your request. Pages not looked at: {0}",
     "report.removed": "Unpublished/deleted: {0}",
     "status.create": "New",
     "status.update": "Changed locally",
@@ -140,6 +152,7 @@ export const WIKIJS_MAINTAINER_STRINGS = {
   de: {
     "settings.url": "Wiki-URL",
     "settings.url.desc": "Basis-URL deiner Wiki.js-Instanz, ohne /graphql.",
+    "notice.keyServerChanged": "Ein anderes Gerät hat die Wiki-Adresse auf {0} geändert. Der auf diesem Gerät gespeicherte API-Schlüssel wird dafür nicht benutzt; gib den passenden in den Einstellungen ein.",
     "notice.keyConflict": "Im Schlüsselbund liegen zwei verschiedene API-Schlüssel. Gib den Schlüssel in den Einstellungen neu ein.",
     "notice.keyInFile": "Der API-Schlüssel ließ sich nicht im Schlüsselbund speichern und steht noch im Klartext in data.json. Gib ihn in den Einstellungen neu ein.",
     "settings.key.inFile": "Der Schlüssel steht derzeit im Klartext in data.json, weil der Schlüsselbund ihn nicht angenommen hat. Gib ihn neu ein, um ihn zu verschieben.",
@@ -175,6 +188,7 @@ export const WIKIJS_MAINTAINER_STRINGS = {
     "notice.pullOccupied": "{0}: unter {1} liegt schon eine andere Notiz, nichts geschrieben.",
     "notice.created": "Angelegt: {0}",
     "notice.unchanged": "Unverändert: {0}",
+    "notice.formerPage": "Unter {0} nichts angelegt: Die Notiz passt zu einer Seite, deren Notiz fehlt: {1}. Soll die Seite umziehen, gib der Notiz den alten Namen zurück, gleiche ab und benenne sie dann ohne weitere Änderung um.",
     "notice.drift": "Blockiert: {0} hat sich seit der letzten Planung im Wiki geändert — kein Push.",
     "notice.occupied": "Blockiert: {0} existiert im Wiki bereits unter einer anderen Seite.",
     "notice.collision": "Blockiert: {0} wird von mehr als einer lokalen Datei beansprucht.",
@@ -194,6 +208,15 @@ export const WIKIJS_MAINTAINER_STRINGS = {
     "conflict.keepLocal": "Lokal behalten",
     "conflict.keepRemote": "Wiki behalten",
     "conflict.cancel": "Abbrechen",
+    "create.title": "Weitere Seite anlegen?",
+    "create.body": "Unter {0} gibt es noch keine Seite. Die Notiz passt aber nach Name, Titel oder Text zu einer Seite, deren Notiz fehlt: {1}. Hast du die Notiz umbenannt, bleibt diese Seite, wie sie ist, und eine zweite entsteht.",
+    "create.published": "Die neue Seite wird veröffentlicht.",
+    "create.unpublished": "Die neue Seite wird nicht veröffentlicht, so steht es in der Notiz (wiki_published: false).",
+    "create.wasUnpublished": "Im Wiki auf nicht veröffentlicht gestellt: {0}. Der Text soll dort vielleicht verborgen bleiben.",
+    "create.wasGone": "Im Wiki gelöscht oder mit diesem API-Schlüssel nicht lesbar: {0}.",
+    "create.skip": "Auslassen",
+    "create.stop": "Push anhalten",
+    "create.ok": "Neue Seite anlegen",
     "removal.title": "Lokal entfernt",
     "removal.changed": "Diese Seite wurde im Wiki seit dem letzten Abgleich geändert. Löschen oder Depublizieren trifft auch diese Änderungen.",
     "removal.body": "{0} existiert nicht mehr im Sync-Ordner. Was soll im Wiki damit geschehen?",
@@ -207,6 +230,7 @@ export const WIKIJS_MAINTAINER_STRINGS = {
     "report.errorLine": "  · {0}: {1}",
     "report.errorsMore": "  · … und {0} weitere",
     "report.blockedPages": "Blockiert: {0}",
+    "report.notReached": "Auf deinen Wunsch angehalten. Nicht mehr angesehene Seiten: {0}",
     "report.removed": "Depubliziert/gelöscht: {0}",
     "status.create": "Neu",
     "status.update": "Lokal geändert",
@@ -275,3 +299,9 @@ export const WIKIJS_MAINTAINER_STRINGS = {
 
 export const WIKIJS_MAINTAINER_STRINGS_EN = WIKIJS_MAINTAINER_STRINGS.en;
 export const WIKIJS_MAINTAINER_STRINGS_DE = WIKIJS_MAINTAINER_STRINGS.de;
+
+/** Was ein Neubeginn mit Standardwerten kostet (Kit `external-settings`, `startOver`). */
+export const START_OVER = {
+  en: "Enter the server address, the API key and the folder for your pages again. Your notes stay.",
+  de: "Serveradresse, API-Schlüssel und den Ordner für deine Seiten gibst du neu ein. Deine Notizen bleiben.",
+};

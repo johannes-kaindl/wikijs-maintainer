@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.169.0, src/apps/wikijs-maintainer/obsidian/cli.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.172.0, src/apps/wikijs-maintainer/obsidian/cli.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /** Die Befehle des Plugins am Obsidian-CLI (Vertrag: code-kit `cli-contract`, Anmeldung: obsidian-kit `cli-actions`). Alle angemeldeten Aktionen lesen nur; der schreibende
  *  `push` (eine Seite je Aufruf, mit `overwrite`) ist gebaut, aber nicht angemeldet (`wikijsPushAction`). Der Plan
  *  kommt aus demselben `SyncService.buildPlan` wie in der Status-Ansicht (hier ohne jeden Schreibzugriff), die Importvorschau aus demselben
@@ -84,6 +84,8 @@ interface PlanItem {
   moved_from?: string;
   /** Mehrere Notizen beanspruchen den Wiki-Pfad: ein Push blockt, gleich was der Zustand sagt. */
   collision?: true;
+  /** Seiten ohne Notiz, von denen die neue Notiz stammen kann: ein Push fragt in der App, bevor er eine Seite anlegt. */
+  former_pages?: string[];
   /** Pflichtfelder, ohne die ein Push blockt. */
   missing_fields?: string[];
 }
@@ -96,6 +98,7 @@ function itemOf(entry: SyncEntry, plan: BuiltPlan): PlanItem {
     ...(entry.local === undefined ? {} : { vault_path: entry.local.vaultPath }),
     ...(entry.movedFrom === undefined ? {} : { moved_from: entry.movedFrom }),
     ...(plan.collisions.some((c) => c.wikiPath === entry.wikiPath) ? { collision: true as const } : {}),
+    ...(entry.formerPages === undefined ? {} : { former_pages: entry.formerPages.map((page) => page.wikiPath) }),
     ...(missing.length === 0 ? {} : { missing_fields: missing }),
   };
 }
@@ -105,7 +108,8 @@ function itemLine(i: PlanItem): string {
   const from = i.moved_from === undefined ? "" : ` (was ${i.moved_from})`;
   const claimed = i.collision === undefined ? "" : "; a push is blocked, several notes claim this path";
   const missing = i.missing_fields === undefined ? "" : `; a push is blocked, missing fields: ${i.missing_fields.join(", ")}`;
-  return `${i.state}: ${i.wiki_path}${from}${note}; ${STATE_TEXT[i.state]}${claimed}${missing}`;
+  const what = i.former_pages === undefined ? STATE_TEXT[i.state] : `new note, may come from a page that has lost its note (${i.former_pages.join(", ")}), a push asks in the app before it creates a page`;
+  return `${i.state}: ${i.wiki_path}${from}${note}; ${what}${claimed}${missing}`;
 }
 
 const more = (total: number, shown: number, limit: number, what: string): string[] => (total > shown ? [`${total - shown} more ${what} not shown (limit=${limit})`] : []);
@@ -182,6 +186,7 @@ const BLOCKED_TEXT: Record<Blocked["reason"], string> = {
   "remote-deleted": "the page is gone in the wiki",
   incomplete: "the plan entry is incomplete",
   "missing-fields": "required fields are missing in the note",
+  "former-page": "the note may come from a page that has lost its note",
 };
 
 const needsApp = (): CliActionError => new CliActionError("needs-review", "the page changed in the wiki or both sides changed", "Push it in the app, where the difference is shown.");
@@ -212,6 +217,7 @@ async function push(host: WikijsController, call: CliCall, write: boolean): Prom
     const step = await service.planPush(entry, meta, plan.collisions);
     const data = { ...scopeOf(host), wiki_path: wikiPath, vault_path: note.path };
     if (step.kind === "choose") throw needsApp();
+    if (step.kind === "confirm-create") throw new CliActionError("needs-review", `the note may come from a page that has lost its note: ${step.former.map((page) => page.wikiPath).join(", ")}`, "Push it in the app, which asks before it creates a page.");
     if (step.kind === "done") {
       if (step.outcome.kind === "blocked") throw blocked(step.outcome);
       return { summary: `Nothing to push: ${wikiPath} is in step.`, effect: "unchanged", data };

@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.169.0, src/apps/wikijs-maintainer/core/settings-types.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.172.0, src/apps/wikijs-maintainer/core/settings-types.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Settings-Datentyp und Merge. Pure — der Tab in src/obsidian/settings.ts rendert
 // diese Wahrheit, definiert sie aber nicht.
 import { parseInsecureHosts } from "../../../kit/insecure-hosts";
@@ -30,7 +30,7 @@ export interface WikijsSettings {
   apiKeyPreviousSecretId: string;
 }
 
-/** Frühere Kennung ohne Vault-Salz (am Telefon für alle Vaults gemeinsam). Nur noch Quelle der Übernahme. */
+/** Frühere Kennung ohne Vault-Salz (am Telefon womöglich für alle Vaults gemeinsam, siehe `secret-link`). Nur noch Quelle der Übernahme. */
 export const API_KEY_SECRET_ID = "wikijs-maintainer-api-key";
 
 export const TIMEOUT_SEC_MIN = 5;

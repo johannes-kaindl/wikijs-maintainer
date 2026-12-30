@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.169.0, src/apps/wikijs-maintainer/obsidian/settings-tab.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.172.0, src/apps/wikijs-maintainer/obsidian/settings-tab.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Die Einstellungsseite ist deklarativ (`getSettingDefinitions()`, Floor 1.15.1): der Host zeichnet
 // daraus und fuehrt die Zeilen in seiner Settings-Suche. Ein eigenes `display()` gibt es nicht.
 // Die Seite baut die Kit-Uebersicht aus den Bereichen von `areas()` (Einstellungs-Angleichung Runde 2): unter 20 Zeilen
@@ -8,7 +8,6 @@ import { PluginSettingTab, type App, type SettingDefinitionItem } from "obsidian
 import { getLang, t } from "../../../kit/i18n";
 import { insecureHostOf, withInsecureHost } from "../../../kit/insecure-hosts";
 import { createConnectionTest } from "../../../kit-obsidian/connection-test-setting";
-import { obsidianSecretStore, secretStorageAvailable } from "../../../kit-obsidian/secrets";
 import { secretSettingDefinition } from "../../../kit-obsidian/secret-setting";
 import { installSettingsOverviewRefresh, settingsOverviewDefinitions, type SettingsArea } from "../../../kit-obsidian/settings-overview";
 import { shortcutTimeoutDefinition } from "../../../kit-obsidian/shortcut-settings";
@@ -104,9 +103,11 @@ export class WikijsSettingsTab extends PluginSettingTab {
             desc: this.ctl.keyInFile ? `${t("settings.key.desc")} ${t("settings.key.inFile")}` : t("settings.key.desc"),
             // Sprachfreie Suchbegriffe: ein maskiertes Feld ist nur ueber die Beschriftung zu finden, und die haengt an der UI-Sprache.
             aliases: ["api key", "api-key", "apikey", "token", "bearer", "schluessel", "schlüssel"],
-            store: secretStorageAvailable(this.app) ? obsidianSecretStore(this.app) : null,
+            store: this.ctl.secretStore,
             id: apiKeyIdFor(this.ctl.settings),
             value: () => this.ctl.settings.apiKey,
+            // Schon beim Tippen: Beim Verlassen des Felds rutschte die Zeile darunter weg, während jemand auf „Testen“ drückt.
+            onInput: () => { this.connection.reset(); },
             onChange: async (value) => {
               this.ctl.settings.apiKey = value;
               // Leer heißt bewusst geleert: die Marke wandert per Sync, ein anderes Gerät holt seinen Klartext-Altwert dann nicht zurück.
@@ -114,13 +115,9 @@ export class WikijsSettingsTab extends PluginSettingTab {
               // Neu getippt: der Wert gehört der festen Kennung, die alte wird nicht mehr zurückgeholt.
               this.ctl.settings.apiKeySecretId = apiKeyIdFor(this.ctl.settings);
               this.ctl.settings.apiKeyPreviousSecretId = "";
-              this.connection.reset();
               await this.ctl.saveSettings();
             },
-            onClearFailed: async () => {
-              this.connection.reset();
-              await this.ctl.clearApiKey();
-            },
+            onClearFailed: () => this.ctl.clearApiKey(),
             lang: this.lang(),
           }),
           // K4: Knopf mit Ergebnis nach UI-STANDARD §8 (Status-Indikator) statt einer fluechtigen Meldung.

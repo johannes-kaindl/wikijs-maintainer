@@ -1,8 +1,9 @@
-// vendored from obsidian-kit@0.169.0, src/apps/wikijs-maintainer/core/page-meta.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.172.0, src/apps/wikijs-maintainer/core/page-meta.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Frontmatter → Wiki.js-Seitenmetadaten. Das Frontmatter selbst wird NIE gepusht
 // (Spec § 3): es ist Vault-Verwaltung, in der Wiki-Seite waere es sichtbarer Muell.
 // Ausgewertet werden nur title, description (Rueckfall summary), tags und wiki_published.
 import { parseFrontmatter, type FmValue } from "../../../kit/frontmatter";
+import { unquietValue } from "../../../kit/quiet-marks";
 import { splitList } from "../../../kit/split-list";
 
 export interface PageMeta {
@@ -49,6 +50,8 @@ function asPublished(value: FmValue | undefined): boolean {
  *  kein Frontmatter-`title` gesetzt ist (Spec § 3). */
 export function extractPageMeta(raw: string, fallbackTitle: string, requiredFields: string[] = []): PageMeta {
   const parsed = parseFrontmatter(raw);
+  // Das unsichtbare Zeichen aus dem Pull (`pure/quiet-marks`) bleibt im Vault: Ins Wiki und in jeden Vergleich gehen die Werte ohne es.
+  parsed.data = unquietValue(parsed.data) as typeof parsed.data;
   const title = asString(parsed.data.title).trim();
   // `description` heisst das Feld in Wiki.js und in jedem daraus gezogenen Vault; `summary` bleibt Rueckfall.
   const description = asString(parsed.data.description).trim();
@@ -63,6 +66,6 @@ export function extractPageMeta(raw: string, fallbackTitle: string, requiredFiel
     // Frontmatter und Text bleibt im Body stehen. Getrimmt, sonst begaenne
     // praktisch jede gepushte Wiki-Seite mit einer Leerzeile (und bekaeme sie
     // beim Pull zurueck in den Vault).
-    body: parsed.body.replace(/^\n+/, ""),
+    body: unquietValue(parsed.body.replace(/^\n+/, "")),
   };
 }

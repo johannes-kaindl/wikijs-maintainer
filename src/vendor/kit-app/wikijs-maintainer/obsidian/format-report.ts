@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.169.0, src/apps/wikijs-maintainer/obsidian/format-report.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.172.0, src/apps/wikijs-maintainer/obsidian/format-report.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Die Abschluss-Meldung des Sammel-Pushs.
 //
 // Warum eine eigene Datei und nicht drei Zeilen in main.ts: die Fassung dort
@@ -22,6 +22,7 @@ export function formatReport(report: SyncReport): string {
   if (report.blockedPages.length > 0) {
     lines.push(t("report.blockedPages", firstPaths(report.blockedPages)));
   }
+  if (report.notReached !== undefined) lines.push(t("report.notReached", report.notReached));
   if (report.removed > 0) lines.push(t("report.removed", report.removed));
   if (report.unresolvedLinks > 0) lines.push(t("report.unresolved", report.unresolvedLinks));
   if (report.skippedEmbeds > 0) lines.push(t("report.embeds", report.skippedEmbeds));

@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.169.0, src/obsidian/request.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.172.0, src/obsidian/request.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /**
  * `requestWithTimeout` (Welle 39, kw39b, Teil B): Obsidians `requestUrl` mit Frist und Fehler als Wert. Eine Anfrage liefert immer ein Ergebnis, nie einen Wurf:
  * `{ ok: true, status, headers, text, arrayBuffer, json() }` für 2xx, sonst `{ ok: false, kind, status, message, headers, text }` mit `kind`
@@ -48,7 +48,8 @@ import { requestUrl, type RequestUrlParam, type RequestUrlResponse } from "obsid
 import { createSafeRedirectRequest, hasCredentials, TransportError, type TransportErrorCode } from "./safe-redirect-request";
 import { withTimeout, type TimeoutTimers } from "../kit/timeout";
 import { errorMessage } from "../kit/error-message";
-import { isSecretName, redactKeys, redactText } from "../kit/redact";
+import { isSecretName, redactKeys, redactText, WIDE_REDACT_RULES } from "../kit/redact";
+import { tryParseJson } from "../kit/read-value";
 import { bytesToBase64 } from "../kit/data-url";
 import type { CapabilityFetch } from "../kit/capabilities";
 import { realClock } from "./clock";
@@ -125,7 +126,7 @@ function secretsOf(params: RequestUrlParam): string[] {
 function safeDecode(s: string): string { try { return decodeURIComponent(s.replace(/\+/g, " ")); } catch { return s; } }
 
 function failure(kind: RequestFailureKind, message: string, params: RequestUrlParam, res?: RequestUrlResponse): RequestFailure {
-  const clean = redactText(redactKeys(message, secretsOf(params))).text;
+  const clean = redactText(redactKeys(message, secretsOf(params)), WIDE_REDACT_RULES).text;
   return {
     ok: false, kind, status: res?.status ?? 0, message: clean, headers: res?.headers ?? {},
     get text(): string { return res ? res.text : ""; },
@@ -222,15 +223,11 @@ function jsonParams(req: JsonRequest): RequestUrlParam {
   return out;
 }
 
-function parsed(text: string): unknown {
-  try { return JSON.parse(text) as unknown; } catch { return undefined; }
-}
-
 function jsonResponse(r: RequestResult): JsonResponse {
   const bytes = (): ArrayBuffer => (r.ok ? r.arrayBuffer : new ArrayBuffer(0));
   return {
     ok: r.ok, status: r.status, failure: r.ok ? null : r.kind, message: r.ok ? "" : r.message, headers: r.headers,
-    get json(): unknown { return parsed(r.text); },
+    get json(): unknown { return tryParseJson(r.text); },
     get text(): string { return r.text; },
     get arrayBuffer(): ArrayBuffer { return bytes(); },
     base64: () => (r.ok ? bytesToBase64(new Uint8Array(r.arrayBuffer)) : ""),

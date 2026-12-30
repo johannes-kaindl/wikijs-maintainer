@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.169.0, src/apps/wikijs-maintainer/obsidian/controller.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.172.0, src/apps/wikijs-maintainer/obsidian/controller.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Verdrahtung der App: Einstellungen, Befehle, Status-Ansicht und die vier Abläufe (Push, Push all, Pull, Bestand übernehmen).
 import { baseName } from "../../../kit/rel-path";
 import { Notice, type App, type Plugin, type TFile, type WorkspaceLeaf } from "obsidian";
@@ -7,8 +7,10 @@ import { addOpenSidebarCommand, openSidebarView } from "../../../kit-obsidian/si
 import { t } from "../../../kit/i18n";
 import { allowsInsecureHttp } from "../../../kit/insecure-hosts";
 import { API_KEY_SECRET_ID, mergeWikijsSettings, type WikijsSettings } from "../core/settings-types";
-import { settingsFile, settingsUnread } from "../../../kit-obsidian/external-settings";
-import { adoptLinkedSecret, ensureVaultSalt, secretIdWithin, vaultSaltMemory } from "../../../kit-obsidian/secret-link";
+import { settingsFile } from "../../../kit-obsidian/external-settings";
+import { ensureVaultSalt, secretIdWithin } from "../../../kit-obsidian/secret-link";
+import { createDeviceSecrets, secretTarget, type DeviceSecrets, type DeviceSecretStore, type SecretUse } from "../../../kit-obsidian/device-secrets";
+import { redactUrlCredentials } from "../../../kit/redact";
 import { effectiveWikiPath } from "../core/paths";
 import { WikijsSettingsTab } from "./settings-tab";
 import { SyncService } from "./sync-service";
@@ -20,6 +22,7 @@ import { WikiClient } from "../../../kit-obsidian/wikijs-client";
 import { WIKI_MESSAGES } from "./wiki-messages";
 import { askConflict } from "./conflict-modal";
 import { askRemoval } from "./removal-modal";
+import { askCreate } from "./create-modal";
 import { askImport } from "./import-modal";
 import { WikijsStatusView, VIEW_TYPE_WIKIJS_STATUS } from "./status-view";
 import { describeError, describeOutcome, describePullOutcome } from "./describe-outcome";
@@ -31,7 +34,8 @@ import { ensureVaultFolder } from "../../../kit-obsidian/vault-folder";
 import { vaultDirname } from "../../../kit/vault-path";
 import { createExclusive } from "../../../kit-obsidian/path-reservation";
 import { obsidianWritePorts } from "../../../kit-obsidian/write-ports";
-import { swapNote } from "../../../kit/note-edit";
+import { NoteNotSavedError } from "../../../kit-obsidian/edit-note";
+import { swapConfirmed } from "../../../kit/edit-confirmed";
 import type { CliRegistration } from "../../../kit-obsidian/cli-actions";
 import { registerWikijsCli } from "./cli";
 import { getLang } from "../../../kit/i18n";
@@ -50,7 +54,15 @@ export class WikijsController {
 
   private settingTab: WikijsSettingsTab | null = null;
 
-  constructor(readonly plugin: Plugin) {}
+  /** Welcher Schlüsselbund-Eintrag auf diesem Gerät für den Schlüssel gilt; `null` am Zugang, wenn diese Obsidian-Version keinen Schlüsselbund hat (der Wert bleibt dann in data.json). */
+  private readonly deviceSecrets: DeviceSecrets;
+  readonly secretStore: DeviceSecretStore | null;
+
+  constructor(readonly plugin: Plugin) {
+    const keychain = secretStorageAvailable(plugin.app) ? obsidianSecretStore(plugin.app) : null;
+    this.deviceSecrets = createDeviceSecrets(plugin.app, plugin.manifest.id, keychain);
+    this.secretStore = keychain === null ? null : this.deviceSecrets.store;
+  }
 
   get app(): App {
     return this.plugin.app;
@@ -61,42 +73,32 @@ export class WikijsController {
   /** `data.json` trägt den Schlüssel im Klartext, weil der Schlüsselbund ihn nicht angenommen hat (die Einstellungsseite sagt es). */
   keyInFile = false;
 
-  /** Der Stand im Speicher stammt aus Vorgaben, weil `data.json` beim Start nicht lesbar war: Salz und Kennung darin sind vorläufig. */
-  private fromDefaults = false;
-
   private async readSettings(raw: unknown, before?: WikijsSettings): Promise<void> {
     // Lag der Wert bisher im Klartext in data.json, steht er nirgends sonst: eine gesyncte Datei ohne ihn (anderes Gerät) darf ihn hier nicht still nehmen.
     this.settings = mergeWikijsSettings(raw);
-    const onlyCopy = this.keyInFile && !this.settings.apiKeyCleared ? before?.apiKey ?? "" : "";
-    // Salz und Kennungen bleiben, wenn die fremde Datei keine trägt (ältere Fassung auf dem anderen Gerät); bringt sie ein anderes Salz mit, liegt der Wert dieses Geräts noch unter der bisherigen Kennung.
-    // Nach einem Start mit unlesbarer Datei zählen sie nur, wenn die Person inzwischen einen Schlüssel eingetragen oder geleert hat; sonst zeigten sie auf ein Salz, das es nie gab.
-    if (before !== undefined && this.fromDefaults && !before.apiKeyCleared && !this.hasSecret(before.apiKeySecretId, true)) before = undefined;
-    if (before !== undefined && !this.settings.vaultSalt) {
-      this.settings.vaultSalt = before.vaultSalt;
-      this.settings.apiKeySecretId ||= before.apiKeySecretId;
-      this.settings.apiKeyPreviousSecretId ||= before.apiKeyPreviousSecretId;
-    } else if (before !== undefined && before.apiKeySecretId !== "" && this.settings.vaultSalt !== before.vaultSalt) {
-      this.settings.apiKeyPreviousSecretId = before.apiKeySecretId;
-    }
+    // Für einen anderen Server gilt er nicht.
+    const onlyCopy = this.keyInFile && !this.settings.apiKeyCleared && before !== undefined && secretTarget(before.baseUrl) === secretTarget(this.settings.baseUrl) ? before.apiKey : "";
     // Der API-Schluessel gehoert in Obsidians Schluesselbund (seit minAppVersion 1.15.1
     // immer da), nicht in data.json (Klartext, wandert mit jedem Vault-Sync). Ein Altwert aus
     // data.json wird beim ersten Laden hinuebergeschrieben und dort geleert; im Speicher steht
     // er weiterhin, damit die Netzwege ihn wie bisher unter `settings.apiKey` finden.
-    // Die Kennung trägt ein Vault-Salz; der alte Eintrag bleibt liegen und wird nur gelesen. Ein neuer Vault (kein data.json) beginnt gleich mit der festen Kennung,
-    // sonst erbte er am Telefon den Eintrag eines anderen Vaults.
-    const salt = ensureVaultSalt(this.settings.vaultSalt, vaultSaltMemory(this.app, this.plugin.manifest.id, settingsFile(this.plugin)));
+    // Die Kennung trägt ein Vault-Salz; der alte Eintrag bleibt liegen und wird nur gelesen.
+    // Trägt die fremde Datei kein Salz (ältere Fassung auf dem anderen Gerät), bleibt das laufende.
+    const file = settingsFile(this.plugin);
+    const salt = this.deviceSecrets.vaultSalt(this.settings.vaultSalt, file, before?.vaultSalt);
     this.settings.vaultSalt = salt.salt;
-    this.fromDefaults = settingsUnread(this.plugin);
-    const fixed = apiKeyIdFor(this.settings);
-    // Ein Klartext-Altwert in data.json geht gleich unter die feste Kennung.
-    // Ein vorhandener alter Eintrag gilt vor dem Klartext, wie vor dem Umzug. Käme das Salz vom Gerät zurück (vorerst aus, `restore` in `vaultSaltMemory`), wäre hier längst umgestellt: der alte Eintrag ist überholt.
-    const linked = this.settings.apiKeySecretId || (raw && !salt.restored && (!this.settings.apiKey || this.hasSecret(API_KEY_SECRET_ID)) ? API_KEY_SECRET_ID : fixed);
-    const adopted = adoptLinkedSecret(this.secretStore(), { linked, fixed, previous: this.settings.apiKeyPreviousSecretId, restored: salt.restored });
-    const idsChanged = salt.changed || adopted.changed || this.settings.apiKeySecretId !== adopted.id;
-    this.settings.apiKeySecretId = adopted.id;
-    this.settings.apiKeyPreviousSecretId = adopted.previous;
-    if (adopted.state === "conflict") new Notice(t("notice.keyConflict"), 10000);
-    const apiKeyLoad = loadSecretValue(this.settings.apiKey || onlyCopy, this.secretStore(), adopted.id);
+    const use = this.keyUse();
+    // Ein neuer Vault (keine data.json) beginnt gleich mit der festen Kennung, sonst erbte er am Telefon den Eintrag eines anderen Vaults.
+    const linked = this.settings.apiKeySecretId || (file === "missing" ? use.fixed : API_KEY_SECRET_ID);
+    const found = this.deviceSecrets.resolve({ ...use, linked, previous: this.settings.apiKeyPreviousSecretId });
+    this.settings.apiKeySecretId = found.id;
+    this.settings.apiKeyPreviousSecretId = found.previous;
+    if (found.notice === "conflict") new Notice(t("notice.keyConflict"), 10000);
+    // Ein vorhandener Eintrag gilt vor dem Klartext-Altwert in data.json; ohne einen geht der Klartext unter die feste Kennung.
+    const apiKeyLoad = loadSecretValue(this.settings.apiKey || onlyCopy, this.secretStore === null ? null : this.deviceSecrets.fromFile(use), this.hasSecret(found.id) ? found.id : use.fixed);
+    // Bringt die Datei selbst einen Schlüssel mit, gilt der; dann ist nichts einzugeben.
+    if (found.notice === "target" && apiKeyLoad.value === "") new Notice(t("notice.keyServerChanged", redactUrlCredentials(this.settings.baseUrl)), 10000);
+    if (apiKeyLoad.state === "migrated") this.settings.apiKeySecretId = use.fixed;
     this.settings.apiKey = apiKeyLoad.value;
     // Einen nicht lesbaren Schlüsselbund meldet Obsidian wie einen fehlenden Eintrag, ohne Fehler: leer beim Laden heißt nie sicher „kein Schlüssel“.
     this.keyUnread = apiKeyLoad.value === "";
@@ -104,7 +106,7 @@ export class WikijsController {
     if (this.keyInFile) new Notice(t("notice.keyInFile"), 10000);
     if (apiKeyLoad.error !== undefined) console.warn(`wikijs-maintainer: API key stays in data.json — ${apiKeyLoad.error}`);
     if (apiKeyLoad.dirty) await this.saveSettings();
-    else if (idsChanged) await this.plugin.saveData({ ...this.settings, apiKey: apiKeyLoad.persisted });
+    else if (salt.changed || found.changed) await this.plugin.saveData({ ...this.settings, apiKey: apiKeyLoad.persisted });
   }
 
 
@@ -165,14 +167,13 @@ export class WikijsController {
     this.cli = registerWikijsCli(this.plugin, this);
   }
 
-  /** `unreadable`: die Antwort, wenn der Schlüsselbund gerade nicht lesbar ist. */
-  private hasSecret(id: string, unreadable = false): boolean {
-    try { return (this.secretStore()?.get(id) ?? "") !== ""; } catch { return unreadable; }
+  private hasSecret(id: string): boolean {
+    try { return (this.secretStore?.get(id) ?? "") !== ""; } catch { return false; }
   }
 
-  /** Der Schluesselbund, oder `null`, wenn diese Obsidian-Version keinen hat (der Wert bleibt dann in data.json). */
-  private secretStore(): ReturnType<typeof obsidianSecretStore> | null {
-    return secretStorageAvailable(this.app) ? obsidianSecretStore(this.app) : null;
+  /** Wofür der Schlüssel gilt: für das Wiki, zu dem er eingegeben wurde. */
+  private keyUse(): SecretUse {
+    return { account: "api-key", target: secretTarget(this.settings.baseUrl), fixed: apiKeyIdFor(this.settings) };
   }
 
   /** Der Nutzer hat das Feld geleert, der Schlüsselbund lässt den Eintrag aber nicht löschen: aus Speicher und data.json kommt der Wert trotzdem heraus. */
@@ -185,6 +186,12 @@ export class WikijsController {
   }
 
   async saveSettings(): Promise<void> {
+    // Ein hier geänderter Server nimmt den Schlüssel mit. Kennt das Gerät für ihn schon einen, gilt dieser: neu lesen, sonst schriebe das Speichern unten den des vorigen Servers darüber.
+    if (this.deviceSecrets.follow([this.keyUse()]).length > 0) {
+      this.settings.apiKey = this.secretStore?.get(apiKeyIdFor(this.settings)) ?? "";
+      this.keyUnread = this.settings.apiKey === "";
+      if (this.settings.apiKey !== "") this.settings.apiKeyCleared = false;
+    }
     // Schluessel in den Schluesselbund, data.json ohne ihn — im Speicher bleibt der Wert (die
     // Netzwege lesen daraus; nur Zeilenumbrueche sind entfernt, wie der Schluesselbund sie entfernt).
     // Verwirft der Schluesselbund den Wert und steht er schon in data.json, bleibt er dort (Klartext mit Hinweis, kein Verlust).
@@ -195,7 +202,7 @@ export class WikijsController {
       return;
     }
     this.keyUnread = false;
-    const stored = persistSecretValue(this.settings.apiKey, this.secretStore(), this.settings.apiKeySecretId || apiKeyIdFor(this.settings));
+    const stored = persistSecretValue(this.settings.apiKey, this.secretStore, this.settings.apiKeySecretId || apiKeyIdFor(this.settings));
     this.settings.apiKey = stored.value;
     if (stored.error !== undefined) console.warn(`wikijs-maintainer: API key ${stored.state === "kept" ? "could not be stored in the keychain" : "could not be updated"} — ${stored.error}`);
     const persisted = stored.state === "kept" && !this.keyInFile ? "" : stored.persisted;
@@ -290,6 +297,7 @@ export class WikijsController {
           differs,
         }),
       askRemoval: (wikiPath, changedInWiki) => askRemoval(this.app, wikiPath, changedInWiki),
+      askCreate: (question) => askCreate(this.app, question),
       // Fehlende Ordner samt Eltern über das Kit (`ensureVaultFolder`, mkdir über vault.createFolder: der Vault kennt sie sofort, bevor vault.create schreibt).
       // Ein Ordner, den es in anderer Groß-/Kleinschreibung schon gibt, wird weiterverwendet: geschrieben wird in den gemeldeten Pfad. Upsert, der Pfad ist der Schlüssel der Seite.
       writeNote: async (vaultPath: string, content: string, expected: string | null): Promise<boolean> => {
@@ -303,9 +311,12 @@ export class WikijsController {
           return existing === null && (await createExclusive(this.app, target, content)) !== null;
         }
         if (existing === null) return false;
-        const result = await swapNote(obsidianWritePorts(this.app), target, expected, content);
+        const result = await swapConfirmed(obsidianWritePorts(this.app), target, expected, content);
         if (result.kind === "error") throw result.error;
-        return result.kind !== "stale";
+        if (result.kind === "stale") return false;
+        // Ohne den neuen Text auf der Platte bleibt der gemerkte Abgleichsstand der alte, sonst gälte der alte Text der Notiz beim nächsten Lauf als neuer als die Seite im Wiki.
+        if (!result.persisted) throw new NoteNotSavedError(target);
+        return true;
       },
     });
   }

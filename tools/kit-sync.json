@@ -1,10 +1,10 @@
 {
   "sources": {
     "obsidian-kit": {
-      "ref": "0.169.0"
+      "ref": "0.172.0"
     },
     "code-kit": {
-      "ref": "0.145.0"
+      "ref": "0.152.0"
     }
   },
   "targets": [
@@ -21,7 +21,15 @@
         "output-target",
         "shared-settings",
         "wikijs-api",
-        "filename-sanitizer-source"
+        "filename-sanitizer-source",
+        "edit-confirmed",
+        "editor-write",
+        "quiet-code",
+        "quiet-marks",
+        "quiet-note",
+        "quiet-places",
+        "strict-text",
+        "endpoint-origin"
       ],
       "rewrite": [
         [
@@ -75,7 +83,12 @@
         "text-window",
         "bytes-hex",
         "rotation",
-        "sha256"
+        "sha256",
+        "decode-entities",
+        "kept-lines",
+        "quiet-text",
+        "read-value",
+        "word-diff"
       ]
     },
     {
@@ -110,7 +123,13 @@
         "write-ports",
         "secret-link",
         "device-files",
-        "device-store"
+        "device-store",
+        "edit-note",
+        "foreign-note",
+        "main-markdown-view",
+        "note-settled",
+        "settings-file-notices",
+        "device-secrets"
       ],
       "rewrite": [
         [

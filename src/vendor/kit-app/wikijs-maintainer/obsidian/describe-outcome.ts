@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.169.0, src/apps/wikijs-maintainer/obsidian/describe-outcome.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.172.0, src/apps/wikijs-maintainer/obsidian/describe-outcome.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Ergebnis-Text fuer einen Push/Pull, an EINER Stelle statt zweimal (main.ts-Commands
 // UND status-view.ts). Pure bis auf den i18n-Import -- kein Notice hier, das bleibt
 // Sache der Aufrufer (main.ts / status-view.ts), sonst waere dieses Modul an Obsidian
@@ -40,6 +40,7 @@ function describeBlocked(outcome: Extract<PushOutcome, { kind: "blocked" }>, wik
   if (outcome.reason === "incomplete") return t("notice.incomplete", wikiPath);
   if (outcome.reason === "occupied") return t("notice.occupied", wikiPath);
   if (outcome.reason === "missing-fields") return t("notice.missingFields", wikiPath, outcome.fields.join(", "));
+  if (outcome.reason === "former-page") return t("notice.formerPage", wikiPath, outcome.former.join(", "));
   return assertNever(outcome.reason);
 }
 

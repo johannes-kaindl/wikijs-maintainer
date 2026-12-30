@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.169.0, src/apps/wikijs-maintainer/obsidian/sync-service.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.172.0, src/apps/wikijs-maintainer/obsidian/sync-service.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Orchestrierung: Plan bauen, Drift pruefen, ausfuehren, Snapshot fortschreiben.
 // Die Entscheidung, WAS zu tun ist, liegt in core/sync-plan.ts — hier liegt nur,
 // WIE es ausgefuehrt wird.
@@ -8,16 +8,18 @@ import { WikiError, type WikiClient, type PageInput } from "../../../kit-obsidia
 import type { SnapshotStore } from "./snapshot-store";
 import type { Snapshot } from "../core/snapshot";
 import { collectLocalPages, type AmbiguousName } from "./vault-source";
-import { planSync, type SyncEntry } from "../core/sync-plan";
+import { planSync, type FormerPage, type SyncEntry } from "../core/sync-plan";
 import type { TransformResult } from "../core/transform";
 import { extractPageMeta, type PageMeta } from "../core/page-meta";
 import type { SlugCollision } from "../core/paths";
 import { ANCHOR_KEY, anchorNeeded, wikiPathToVaultPath } from "../core/paths";
 import type { ConflictChoice } from "./conflict-modal";
 import type { RemovalChoice } from "./removal-modal";
+import type { CreateChoice, CreateQuestion, FormerPageNow } from "./create-modal";
 import { parseFrontmatter, serializeFrontmatter, type FmValue } from "../../../kit/frontmatter";
 import { errorMessage } from "../../../kit/error-message";
 import { t } from "../../../kit/i18n";
+import { editedNoteText } from "../../../kit-obsidian/foreign-note";
 import { applyPolicy, DEFAULT_FILENAME_POLICY } from "../../../kit/filename-policy";
 
 /** Frontmatter-Block samt der Leerzeilen davor, die der Push vom Body abschneidet
@@ -47,12 +49,21 @@ function wikiFrontmatter(page: { title: string; description: string; tags: strin
 
 export type PageProperty = "title" | "description" | "tags" | "visibility";
 
+const bare = (text: string): string => text.replaceAll("\u2060", "");
+
+/** Was ans Wiki geht und mit ihm verglichen wird: ohne das unsichtbare Zeichen, mit dem fremder Text in der Notiz Text bleibt. `extractPageMeta` nimmt es an seinen Stellen heraus; wer die Notiz genau dort aendert, laesst eines
+ *  uebrig, das niemand mehr sieht. Trug die Seite beim letzten Abgleich selbst solche Zeichen, bleiben sie. */
+function forWiki(snapshot: Snapshot | undefined, meta: TransformResult): TransformResult {
+  if (snapshot?.pushed.includes("\u2060") === true) return meta;
+  return { ...meta, title: bare(meta.title), description: bare(meta.description), tags: meta.tags.map(bare), content: bare(meta.content) };
+}
+
 /** Welche Eigenschaften sich unterscheiden; Wiki.js gibt Tags klein geschrieben und in eigener Reihenfolge zurueck. */
 function differingProperties(page: { title: string; description?: string; tags?: string[]; isPublished?: boolean }, meta: Pick<PageMeta, "title" | "description" | "tags" | "published">): PageProperty[] {
-  const tags = (list: string[]): string => JSON.stringify([...new Set(list.map((tag) => tag.trim().toLowerCase()))].sort());
+  const tags = (list: string[]): string => JSON.stringify([...new Set(list.map((tag) => bare(tag).trim().toLowerCase()))].sort());
   const same: Record<PageProperty, boolean> = {
-    title: (page.title ?? "").trim() === meta.title.trim(),
-    description: (page.description ?? "").trim() === meta.description.trim(),
+    title: bare(page.title ?? "").trim() === bare(meta.title).trim(),
+    description: bare(page.description ?? "").trim() === bare(meta.description).trim(),
     tags: tags(page.tags ?? []) === tags(meta.tags),
     visibility: (page.isPublished !== false) === meta.published,
   };
@@ -86,7 +97,9 @@ export type PushOutcome =
   | { kind: "created" | "updated" | "moved" }
   | { kind: "skipped"; reason: "unchanged" }
   | { kind: "blocked"; reason: "drift" | "occupied" | "collision" | "no-local" | "remote-deleted" | "incomplete" }
-  | { kind: "blocked"; reason: "missing-fields"; fields: string[] };
+  | { kind: "blocked"; reason: "missing-fields"; fields: string[] }
+  /** Die Notiz kann von einer Seite stammen, die ihre Notiz verloren hat, und niemand hat dem Anlegen zugestimmt. `stop`: der Rest des Laufs soll ausfallen. */
+  | { kind: "blocked"; reason: "former-page"; former: string[]; stop?: true };
 
 /** Nichts geschrieben: `changed`, wenn die Notiz nicht mehr so dasteht wie im Plan; `occupied`, wenn am Zielpfad einer neuen Seite schon eine Notiz liegt. */
 export type PullOutcome =
@@ -107,7 +120,9 @@ export type AdoptOutcome =
 export type PushStep =
   | { kind: "done"; outcome: PushOutcome }
   | { kind: "write"; write: PushWrite }
-  | { kind: "choose"; pageId: number };
+  | { kind: "choose"; pageId: number }
+  /** Die neue Seite kann von diesen Seiten stammen (`SyncEntry.formerPages`): erst fragen, dann anlegen. */
+  | { kind: "confirm-create"; former: FormerPage[] };
 
 export type PushWrite =
   | { op: "create" }
@@ -133,6 +148,8 @@ export interface SyncDeps {
    *  ohne Schreibzugriff auf den Vault gibt es nichts zu tun. Optional aus demselben
    *  Grund wie `resolveConflict`: bestehende Tests bauen den Dienst ohne Vault-Schreibrechte. */
   writeNote?: (vaultPath: string, content: string, expected: string | null) => Promise<boolean>;
+  /** Fragt, ob eine neue Seite entstehen soll, obwohl die Notiz von den genannten Seiten stammen kann. Fehlt er, wird nichts angelegt. */
+  askCreate?: (question: CreateQuestion) => Promise<CreateChoice>;
   /** Fehlt dieser Auflöser, laesst `pushAll` `removed-locally`-Eintraege unangetastet
    *  (kein Depublizieren, kein Loeschen ohne gestellte Rueckfrage) — derselbe Grund
    *  wie bei `resolveConflict`/`writeNote`: bestehende Tests bauen den Dienst ohne
@@ -141,6 +158,8 @@ export interface SyncDeps {
 }
 
 export interface SyncReport {
+  /** Nur nach einem Abbruch in der Frage vor einer neuen Seite: wie viele Seiten mit offener Aktion der Lauf nicht mehr angesehen hat. */
+  notReached?: number;
   created: number;
   updated: number;
   blocked: number;
@@ -222,10 +241,18 @@ export class SyncService {
    *  gesamten Zustandsverzweigung: eine Slug-Kollision blockiert unabhaengig davon,
    *  ob der Entry sonst als `create`, `update` oder `conflict` durchginge (Spec § 3:
    *  „Slug-Kollision → Fehler in der Status-Ansicht, kein Push"). */
-  async pushOne(entry: SyncEntry, meta: TransformResult, collisions: SlugCollision[]): Promise<PushOutcome> {
+  async pushOne(entry: SyncEntry, meta: TransformResult, collisions: SlugCollision[], bulk = false): Promise<PushOutcome> {
+    meta = forWiki(entry.snapshot, meta);
     const step = await this.planPush(entry, meta, collisions);
     if (step.kind === "done") return step.outcome;
     if (step.kind === "write") return this.writePush(entry, meta, step.write);
+    if (step.kind === "confirm-create") {
+      const former = step.former.map((page) => page.wikiPath);
+      if (this.deps.askCreate === undefined) return { kind: "blocked", reason: "former-page", former };
+      const choice = await this.deps.askCreate({ wikiPath: entry.wikiPath, former: await this.formerPagesNow(step.former), published: meta.published, bulk });
+      if (choice === "create") return this.writePush(entry, meta, { op: "create" });
+      return { kind: "blocked", reason: "former-page", former, ...(choice === "stop" ? { stop: true } : {}) };
+    }
     if (this.deps.resolveConflict === undefined) return { kind: "blocked", reason: "drift" };
     const remote = await this.deps.client.fetchPage(step.pageId);
     const differs = differingProperties(remote, meta);
@@ -246,8 +273,24 @@ export class SyncService {
     return this.writePush(entry, meta, { op: "update", pageId: step.pageId });
   }
 
+  /** Was heute aus den Seiten geworden ist, deren Notiz fehlt: erst zur Frage geholt, denn ein Entfernen im selben Lauf kennt der Plan nicht. */
+  private async formerPagesNow(pages: FormerPage[]): Promise<FormerPageNow[]> {
+    const now: FormerPageNow[] = [];
+    for (const { wikiPath, pageId } of pages) {
+      try {
+        now.push({ wikiPath, state: (await this.deps.client.fetchPage(pageId)).isPublished === false ? "unpublished" : "published" });
+      } catch (err) {
+        // Eine geloeschte Seite beantwortet das Wiki mit einem GraphQL-Fehler. Alles andere (Netz, Frist, Anmeldung) haelt den Push an.
+        if (!(err instanceof WikiError) || err.kind !== "graphql") throw err;
+        now.push({ wikiPath, state: "gone" });
+      }
+    }
+    return now;
+  }
+
   /** Der Planschritt von `pushOne`: liest (auch den Stand im Wiki), schreibt nichts. Oberflaeche und CLI entscheiden beide hierueber. */
   async planPush(entry: SyncEntry, meta: TransformResult, collisions: SlugCollision[]): Promise<PushStep> {
+    meta = forWiki(entry.snapshot, meta);
     const done = (outcome: PushOutcome): PushStep => ({ kind: "done", outcome });
     if (collisions.some((c) => c.wikiPath === entry.wikiPath)) return done({ kind: "blocked", reason: "collision" });
     if (entry.state === "unchanged") return done({ kind: "skipped", reason: "unchanged" });
@@ -277,7 +320,9 @@ export class SyncService {
       return { kind: "write", write: { op: "move", pageId, from, pushed: entry.snapshot.pushed } };
     }
 
-    if (entry.state === "create") return { kind: "write", write: { op: "create" } };
+    if (entry.state === "create") {
+      return entry.formerPages === undefined ? { kind: "write", write: { op: "create" } } : { kind: "confirm-create", former: entry.formerPages };
+    }
 
     const pageId = entry.pageId;
     // Kein "occupied": das hiesse "der Slug ist im Wiki schon von einer anderen Seite
@@ -313,6 +358,7 @@ export class SyncService {
 
   /** Der Schreibschritt: ruft das Wiki und schreibt den Snapshot fort. Nur mit dem `write` eines `planPush` zum selben Eintrag aufrufen. */
   async writePush(entry: SyncEntry, meta: TransformResult, write: PushWrite): Promise<PushOutcome> {
+    meta = forWiki(entry.snapshot, meta);
     if (entry.local === undefined) return { kind: "blocked", reason: "no-local" };
     if (write.op === "move") {
       const remoteUpdatedAt = await writing(async () => {
@@ -359,7 +405,7 @@ export class SyncService {
     const report: SyncReport = {
       created: 0, updated: 0, blocked: 0, blockedPages: [], skipped: 0, removed: 0, unresolvedLinks: 0, skippedEmbeds: 0, errors: [],
     };
-    for (const entry of plan.entries) {
+    for (const [index, entry] of plan.entries.entries()) {
       if (entry.state === "removed-locally") {
         await this.handleRemovedLocally(entry, report);
         continue;
@@ -369,7 +415,7 @@ export class SyncService {
       // Nach dem Pull weichen nur die Eigenschaften ab, die Notiz ist seither unveraendert: nichts zu pushen, also auch nichts zu fragen.
       if (entry.state === "remote-changed" && entry.snapshot?.propertiesDiffer === true) { report.skipped++; continue; }
       try {
-        const outcome = await this.pushOne(entry, meta, plan.collisions);
+        const outcome = await this.pushOne(entry, meta, plan.collisions, true);
         if (outcome.kind === "created") report.created++;
         else if (outcome.kind === "updated" || outcome.kind === "moved") report.updated++;
         else if (outcome.kind === "blocked") this.block(entry, report);
@@ -377,6 +423,10 @@ export class SyncService {
         if (outcome.kind === "created" || outcome.kind === "updated") {
           report.unresolvedLinks += meta.unresolved.length;
           report.skippedEmbeds += meta.skippedEmbeds.length;
+        }
+        if (outcome.kind === "blocked" && outcome.reason === "former-page" && outcome.stop === true) {
+          report.notReached = plan.entries.slice(index + 1).filter((e) => e.state !== "unchanged").length;
+          break;
         }
       } catch (err) {
         report.errors.push({ wikiPath: entry.wikiPath, message: errorMessage(err) });
@@ -450,7 +500,8 @@ export class SyncService {
     const anchored = entry.local === undefined && anchorNeeded(entry.wikiPath, vaultPath, this.deps.syncRoot()) ? entry.wikiPath : undefined;
     // Eine neue Datei bekommt auch die Eigenschaften der Seite, sonst leert der naechste Push sie und veroeffentlicht eine depublizierte Seite.
     const anchor = entry.local === undefined ? wikiFrontmatter({ ...page, title: lostTitle }, anchored) : "";
-    const written = entry.local === undefined ? withFrontmatter(anchor, page.content) : withFrontmatter(localFrontmatterPrefix(entry.local.raw), page.content);
+    // `raw` hält, was in der Notiz steht: der Text aus dem Wiki, geschützt durch `editedNoteText`. `extractPageMeta` und der Plan lesen ihn ohne das Zeichen.
+    const written = editedNoteText(vaultPath, entry.local?.raw ?? "", withFrontmatter(entry.local === undefined ? anchor : localFrontmatterPrefix(entry.local.raw), page.content), "foreign");
     // Uebernommen wird nur der Text. Ohne diesen Vergleich galte die Seite als abgeglichen, und der naechste Push drehte ihre Eigenschaften still zurueck.
     const differs = entry.local === undefined ? [] : differingProperties(page, extractPageMeta(written, noteName(vaultPath)));
     // `expected` ist der Stand des Plans (`null`: die Notiz gab es nicht): zwischen Plan und Schreiben liegt der Abruf der Seite.
@@ -495,7 +546,7 @@ export class SyncService {
         const vaultPath = existing?.vaultPath ?? this.vaultPathFor(entry.wikiPath, page.title);
         const prefix = existing === undefined ? "" : localFrontmatterPrefix(existing.raw);
         const anchor = existing === undefined && anchorNeeded(entry.wikiPath, vaultPath, this.deps.syncRoot()) ? entry.wikiPath : undefined;
-        const written = prefix !== "" ? prefix + page.content : withFrontmatter(wikiFrontmatter(page, anchor), page.content);
+        const written = editedNoteText(vaultPath, existing?.raw ?? "", prefix !== "" ? prefix + page.content : withFrontmatter(wikiFrontmatter(page, anchor), page.content), "foreign");
         const differs = existing !== undefined && differingProperties(page, extractPageMeta(written, noteName(vaultPath))).length > 0;
         if (!(await write(vaultPath, written, existing?.raw ?? null))) throw new Error(existing === undefined ? t("notice.pullOccupied", entry.wikiPath, vaultPath) : t("notice.pullChanged", entry.wikiPath));
         await this.deps.store.save({
@@ -538,12 +589,13 @@ export class SyncService {
     if (pageId === undefined || entry.local === undefined) return { kind: "blocked", reason: "incomplete" };
 
     const page = await this.deps.client.fetchPage(pageId);
-    if (page.content !== meta.content) return { kind: "blocked", reason: "content-differs" };
+    // Das unsichtbare Zeichen ist kein Unterschied; gemerkt wird, was wirklich drueben steht.
+    if (bare(page.content) !== bare(meta.content)) return { kind: "blocked", reason: "content-differs" };
     const differs = differingProperties(page, meta);
     if (differs.length > 0) return { kind: "blocked", reason: "properties-differ", differs };
     await this.deps.store.save({
       version: 1, wikiPath: entry.wikiPath, pageId,
-      raw: entry.local.raw, pushed: meta.content, remoteUpdatedAt: page.updatedAt, propertiesDiffer: false,
+      raw: entry.local.raw, pushed: page.content, remoteUpdatedAt: page.updatedAt, propertiesDiffer: false,
     });
     return { kind: "adopted" };
   }
