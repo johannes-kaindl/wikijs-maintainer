@@ -20,10 +20,14 @@ All notable changes to this plugin. Format: [Keep a Changelog](https://keepachan
 - If a settings change cannot be saved, for example on a full disk, a notice says so. Until now it was lost without a message when Obsidian closed.
 - Settings are no longer lost or overwritten without a notice in a few rare cases, for example when a damaged settings file arrives from another device.
 - A wiki address that cannot be read gets a message that says so.
+- Your API key stays in use after a device with an older version of the plugin saves the settings, also after the next start. Until now this device could then fall back to an older key or show an empty field.
+- A key that another device’s settings file brings in plain text for another server is kept next to the one stored here, not written over it.
+- The result of an earlier connection test disappears as soon as you type a new API key.
 - Command line: a control character in an answer can no longer clear the terminal or cover earlier lines.
 
 ### Security
 
+- The API key now belongs to the wiki server it was entered for, and each device decides which stored key it uses. If another device changes **Wiki URL** to another server, the key stored here is not used for it, and a notice asks for the key of that server. If you change the address on this device, the key moves with it. Removing the key applies to the device on which you remove it. **Limits:** a key you enter for the new server replaces the former one on this device. A settings file from a version that kept the key in plain text brings a removed key back.
 - On the desktop a request that carries data no longer follows a redirect to another server; it stops with an error. Enter the final address of your wiki as **Wiki URL**.
 - Error messages no longer repeat the address of the wiki as typed, with a user name or password in it, and a failed request on the phone no longer quotes such a value from the message of the system.
 

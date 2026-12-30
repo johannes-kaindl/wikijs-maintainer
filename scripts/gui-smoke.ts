@@ -105,6 +105,7 @@ const PUNKTE = [
   "29. Pull in eine Notiz, die nicht in UTF-8 gespeichert ist: die Datei bleibt Byte für Byte, die Meldung nennt den Grund",
   "30. Abfrage aus dem Wiki bleibt in der Notiz Text, ins Wiki geht sie ohne das unsichtbare Zeichen zurück",
   "31. Pull, der nicht gesichert werden kann: die Meldung sagt es, die Datei bleibt",
+  "32. Ein anderes Gerät ändert die Wiki-Adresse: der gespeicherte Schlüssel geht nicht dorthin, die Meldung sagt es, zurück auf der alten Adresse gilt er wieder",
 ] as const;
 
 const bilanz = createBilanz({ punkte: PUNKTE });
@@ -1486,6 +1487,51 @@ async function main(): Promise<void> {
       record(PUNKTE.find((n) => n.startsWith("24."))!, echtGespeichert.verbunden && echtGespeichert.basis === zugang.baseUrl,
         `Verbindung: „${echtGespeichert.seiten.slice(0, 80)}“ · baseUrl nach dem Neuladen „${echtGespeichert.basis}“`);
       record(PUNKTE.find((n) => n.startsWith("25."))!, !echtGespeichert.schluesselInData, `Schlüssel in data.json: ${echtGespeichert.schluesselInData}`);
+
+      // --- 32. Ein anderes Gerät ändert die Wiki-Adresse ----------------------
+      const punkt32 = PUNKTE.find((n) => n.startsWith("32."))!;
+      if (!stub) bilanz.unmeasured(punkt32, "nur gegen den Stub: braucht einen zweiten Server, der denselben Schlüssel annähme.");
+      else {
+        const zweit = await startWikiStub(zugang.apiKey);
+        /** data.json wie von einem anderen Gerät ändern, Plugin neu starten, „Verbindung testen“ drücken. */
+        const vonAussen = async (url: string): Promise<{ meldungen: string; status: string }> => {
+          const r = await cdp.evaluate<{ meldungen: string; status: string }>(`
+            const id = ${JSON.stringify(PLUGIN_ID)};
+            const pfad = app.vault.configDir + "/plugins/" + id + "/data.json";
+            await app.plugins.disablePlugin(id);
+            const data = JSON.parse(await app.vault.adapter.read(pfad));
+            data.baseUrl = ${JSON.stringify(url)};
+            await app.vault.adapter.write(pfad, JSON.stringify(data));
+            document.querySelectorAll(".notice").forEach((n) => n.remove());
+            await app.plugins.enablePlugin(id);
+            await new Promise((r) => setTimeout(r, 800));
+            const meldungen = [...document.querySelectorAll(".notice")].map((n) => (n.textContent || "").trim()).join(" | ");
+            app.setting.open(); app.setting.openTabById(id);
+            const tab = app.setting.activeTab;
+            await new Promise((r) => setTimeout(r, 800));
+            [...tab.containerEl.querySelectorAll("button")].find((b) => /test/i.test(b.textContent))?.click();
+            let status = "";
+            for (let i = 0; i < 60; i++) {
+              status = tab.containerEl.querySelector(".okit-status-label")?.textContent ?? "";
+              if (/connected|verbunden|reject|failed|fehl|first|zuerst/i.test(status)) break;
+              await new Promise((r) => setTimeout(r, 150));
+            }
+            return { meldungen, status };
+          `);
+          await schliesseEinstellungen(cdp);
+          return r;
+        };
+        try {
+          const fremd = await vonAussen(zweit.url);
+          const gesendet = zweit.log().filter((e) => e.authorized).length;
+          const zurueck = await vonAussen(zugang.baseUrl);
+          const gemeldet = /changed the wiki address|Wiki-Adresse auf/i.test(fremd.meldungen);
+          record(punkt32, gesendet === 0 && gemeldet && /^(?!.*not ).*(connected|verbunden)/i.test(zurueck.status),
+            `Anfragen mit Schlüssel an die neue Adresse: ${gesendet} · Meldung: ${gemeldet} „${fremd.meldungen.slice(0, 120)}“ · Status dort „${fremd.status.slice(0, 60)}“ · zurück „${zurueck.status.slice(0, 60)}“`);
+        } finally {
+          await zweit.close().catch(() => undefined);
+        }
+      }
       await cdp.evaluate(`const p = app.plugins.plugins[${JSON.stringify(PLUGIN_ID)}]; p.settings.apiKey = ""; await p.saveSettings(); return true;`);
     }
 

@@ -4,7 +4,7 @@ Obsidian-Plugin, das einen Ordner des Vaults per **GraphQL** mit einer **Wiki.js
 
 ## Status
 
-**Im Community Store** (gelistet seit 2026-08-12, `community.obsidian.md/plugins/wikijs-maintainer`); die aktuelle Version steht in `manifest.json`, der Verlauf in `CHANGELOG.md`. Floor 1.15.1, Einstellungsseite nur deklarativ (`getSettingDefinitions()`, kein `display()`). Sync-Kern (`sync-plan`/`snapshot`/`transform`/`links`/`paths`/`diff`), GraphQL-Client gegen das gemessene Schema (`docs/LAB.md`), Commands, Status-Ansicht, Konflikt-, Entfernen- und Import-Dialog, i18n DE/EN. GUI-Smoke `npm run smoke:gui` gegen den Wiki.js-Stub (`--live` gegen die echte Instanz).
+**Im Community Store** (gelistet seit 2026-08-12, `community.obsidian.md/plugins/wikijs-maintainer`); die aktuelle Version steht in `manifest.json`, der Verlauf in `CHANGELOG.md`. Floor 1.16.2, Einstellungsseite nur deklarativ (`getSettingDefinitions()`, kein `display()`). Sync-Kern (`sync-plan`/`snapshot`/`transform`/`links`/`paths`/`diff`), GraphQL-Client gegen das gemessene Schema (`docs/LAB.md`), Commands, Status-Ansicht, Konflikt-, Entfernen- und Import-Dialog, i18n DE/EN. GUI-Smoke `npm run smoke:gui` gegen den Wiki.js-Stub (`--live` gegen die echte Instanz).
 
 **Obsidian-CLI:** vier lesende Befehle (`status`, `plan`, `import-preview`, `test-connection`) gebaut und am echten CLI gegen einen Platzhalter-Dienst bewiesen (44/44, 2026-12-04), ungetaggt; Release liegt beim Dach. Code: `obsidian-kit/src/apps/wikijs-maintainer/obsidian/cli.ts`; schreibende Befehle gibt es noch nicht.
 

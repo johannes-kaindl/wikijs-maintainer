@@ -28,6 +28,14 @@ Each entry starts with what you see — the wording is the plugin's own English 
 
 **Fix:** in Wiki.js open **Administration → Groups**, check the group's page permissions and that **API Access** is enabled, then create a new key and paste it into **API key**.
 
+## Another device changed the wiki address
+
+> Another device changed the wiki address to …. The API key stored on this device is not used for it; enter the one that belongs to it in the settings.
+
+**Cause:** the synced settings name another server than the one the API key on this device was entered for.
+
+**Fix:** if the new address is right, enter the API key of that server under **API key**. It replaces the former one on this device. If the address is wrong, set **Wiki URL** back; the stored key applies again.
+
 ## The API key field only shows dots
 
 The **API key** field masks its content on purpose, so the key is not readable in screenshots or during screen sharing. You cannot reveal it in the settings.
