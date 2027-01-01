@@ -139,7 +139,7 @@ $ obsidian wikijs-maintainer:plan format=json
   - eine umbenannte Notiz, deren Text überwiegend auch in drei oder mehr Notizen steht, etwa eine kaum ausgefüllte Vorlage;
   - eine umbenannte Notiz, wenn eine neue Notiz schon den alten Namen trägt;
   - eine umbenannte Notiz auf einem Gerät, das die alte Seite nie abgeglichen hat;
-  - eine umbenannte Notiz, deren alte Seite du im Entfernen-Dialog schon depubliziert oder gelöscht hast;
+  - eine umbenannte Notiz, deren alte Seite du mit Version 0.8.0 oder älter im Entfernen-Dialog depubliziert oder gelöscht hast;
   - eine Kopie neben dem Original oder ein Abschnitt, den du in eine eigene Notiz ausgelagert hast.
 
   Soll der Text verborgen bleiben, setz vor dem Push `wiki_published: false` in der Notiz.

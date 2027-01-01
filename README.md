@@ -138,7 +138,7 @@ $ obsidian wikijs-maintainer:plan format=json
   - a renamed note whose text is mostly the same as in three or more notes, for example a barely filled-in template;
   - a renamed note when a new note already has the old name;
   - a renamed note on a device that has never synced the old page;
-  - a renamed note whose old page you have already unpublished or deleted in the removal dialog;
+  - a renamed note whose old page you unpublished or deleted in the removal dialog with version 0.8.0 or earlier;
   - a copy next to the original, or a section moved into a note of its own.
 
   If the text should stay hidden, set `wiki_published: false` in the note before you push.

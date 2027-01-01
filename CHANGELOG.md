@@ -4,6 +4,15 @@ All notable changes to this plugin. Format: [Keep a Changelog](https://keepachan
 
 ## [Unreleased]
 
+### Changed
+
+- The record of saved API keys on each device is now kept up to date per entry. In some cases you are asked to enter one again.
+
+### Fixed
+
+- After you unpublished or deleted a page in the removal dialog, a later run still asks before it creates a renamed and edited note as a new page. Until now only the same run asked; the next one published the note again without a question. This applies to pages removed from this version on.
+- A push leaves `[[…]]` in inline code and in formulas as it is, for example `[[ -f file ]]` in a shell command. Until now the brackets were removed from the page without a question.
+
 ## [0.8.0] — 2026-12-30
 
 ### Changed
