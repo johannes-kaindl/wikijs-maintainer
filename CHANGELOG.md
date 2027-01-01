@@ -4,6 +4,8 @@ All notable changes to this plugin. Format: [Keep a Changelog](https://keepachan
 
 ## [Unreleased]
 
+## [0.8.1] — 2027-01-01
+
 ### Changed
 
 - The record of saved API keys on each device is now kept up to date per entry. In some cases you are asked to enter one again.
