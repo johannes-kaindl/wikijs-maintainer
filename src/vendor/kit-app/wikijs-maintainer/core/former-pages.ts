@@ -1,11 +1,13 @@
-// vendored from obsidian-kit@0.172.0, src/apps/wikijs-maintainer/core/former-pages.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.178.0, src/apps/wikijs-maintainer/core/former-pages.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Eine umbenannte Notiz erkennt der Plan nur bei gleichem Text und unveraenderter Wiki-Seite als `moved`. In jeder anderen Lage steht sie als neue
 // Seite da (`create`), und der Push veroeffentlichte ihren Inhalt ein zweites Mal, auch wenn die alte Seite im Wiki zurueckgezogen wurde. Hier wird
 // deshalb zu jeder neuen Seite gesucht, von welchen verwaisten Seiten sie stammen kann. Entschieden wird nichts: der Push fragt.
+// Depublizierte und geloeschte Seiten zaehlen weiter: ihr Snapshot bleibt als `withdrawn` liegen.
 // Grenze: Verglichen wird nur mit Seiten, deren Notiz fehlt. Eine Kopie neben dem Original und ein Teil, der in eine eigene Notiz ausgelagert wurde,
-// gelten als neu. Ist der Snapshot der alten Seite entfernt (Seite depubliziert, geloescht oder verworfen), gibt es keine Verbindung mehr.
+// gelten als neu. Ist der Snapshot der alten Seite verworfen, gibt es keine Verbindung mehr.
 import { plainNoteText } from "../../../kit/note-edit";
 import { extractPageMeta } from "./page-meta";
+import type { Snapshot } from "./snapshot";
 import type { FormerPage, SyncEntry } from "./sync-plan";
 
 /** Ab diesem Anteil gemeinsamer Wortfolgen, gemessen am kuerzeren Text, gilt eine Notiz als Nachfolgerin. Bewusst niedrig: eine Frage zu viel kostet
@@ -51,10 +53,9 @@ function notesPerRun(wanted: readonly Traits[], notes: readonly Traits[]): Reado
 /** Traegt an neuen Seiten (`create`) ein, von welchen Seiten ohne Notiz sie stammen koennen: gleicher Dateiname (wenn ihn keine weitere Seite traegt),
  *  gleicher Titel im Frontmatter oder genug gemeinsamer eigener Text. Der Aufwand waechst mit der Textmenge und den Treffern, nicht mit neuen mal
  *  verwaisten Seiten mal Textlaenge. */
-export function withFormerPages(entries: SyncEntry[]): SyncEntry[] {
-  const lost = entries.flatMap((e) => ((e.state === "removed-locally" || e.state === "stale-snapshot") && e.snapshot !== undefined
-    ? [{ traits: traitsOf(e.wikiPath, e.snapshot.raw), page: { wikiPath: e.wikiPath, pageId: e.snapshot.pageId } satisfies FormerPage }]
-    : []));
+export function withFormerPages(entries: SyncEntry[], withdrawn: readonly Snapshot[] = []): SyncEntry[] {
+  const gone = [...entries.flatMap((e) => ((e.state === "removed-locally" || e.state === "stale-snapshot") && e.snapshot !== undefined ? [e.snapshot] : [])), ...withdrawn];
+  const lost = gone.map(({ wikiPath, pageId, raw }) => ({ traits: traitsOf(wikiPath, raw), page: { wikiPath, pageId } satisfies FormerPage }));
   if (lost.length === 0 || !entries.some((e) => e.state === "create")) return entries;
 
   const notes = new Map(entries.flatMap((e): [string, Traits][] => (e.local === undefined ? [] : [[e.wikiPath, traitsOf(e.wikiPath, e.local.raw)]])));
@@ -65,7 +66,8 @@ export function withFormerPages(entries: SyncEntry[]): SyncEntry[] {
   const spread = notesPerRun([...lost.map((o) => o.traits), ...created], [...notes.values()]);
   const own = (traits: Traits): Traits => ({ ...traits, runs: new Set([...traits.runs].filter((run) => (spread.get(run) ?? 0) < TEMPLATE_NOTES)) });
   const pagesWithName = new Map<string, number>();
-  for (const e of entries) pagesWithName.set(nameOf(e.wikiPath), (pagesWithName.get(nameOf(e.wikiPath)) ?? 0) + 1);
+  const paths = new Set([...entries, ...withdrawn].map((e) => e.wikiPath));
+  for (const path of paths) pagesWithName.set(nameOf(path), (pagesWithName.get(nameOf(path)) ?? 0) + 1);
 
   const orphans = lost.map((o) => ({ page: o.page, traits: own(o.traits) }));
   const byRun = new Map<string, number[]>();

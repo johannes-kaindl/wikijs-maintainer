@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.172.0, src/apps/wikijs-maintainer/obsidian/sync-service.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.178.0, src/apps/wikijs-maintainer/obsidian/sync-service.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Orchestrierung: Plan bauen, Drift pruefen, ausfuehren, Snapshot fortschreiben.
 // Die Entscheidung, WAS zu tun ist, liegt in core/sync-plan.ts — hier liegt nur,
 // WIE es ausgefuehrt wird.
@@ -454,7 +454,9 @@ export class SyncService {
       if ((await this.deps.client.fetchUpdatedAt(pageId)) !== before) { this.block(entry, report); return; }
       if (choice === "unpublish") await writing(() => this.deps.client.unpublishPage(pageId));
       else await writing(() => this.deps.client.deletePage(pageId));
-      await this.deps.store.remove(entry.wikiPath);
+      // Der Stand bleibt als Vorgaenger liegen (`Snapshot.withdrawn`), sonst legte ein spaeterer Lauf die umbenannte Notiz ungefragt neu an.
+      if (entry.snapshot === undefined) await this.deps.store.remove(entry.wikiPath);
+      else await this.deps.store.save({ ...entry.snapshot, withdrawn: true });
       report.removed++;
     } catch (err) {
       report.errors.push({ wikiPath: entry.wikiPath, message: errorMessage(err) });

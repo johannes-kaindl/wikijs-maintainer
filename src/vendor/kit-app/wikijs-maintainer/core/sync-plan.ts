@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.172.0, src/apps/wikijs-maintainer/core/sync-plan.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.178.0, src/apps/wikijs-maintainer/core/sync-plan.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Die Zustandsmaschine aus Spec § 3. Pure und ohne I/O: sie bekommt drei Listen und
 // gibt eine Liste zurueck. Genau deshalb ist jede Zeile der Spec-Tabelle ein Test,
 // der in Millisekunden laeuft — ohne Wiki, ohne Vault, ohne Obsidian.
@@ -86,7 +86,7 @@ const WIKI_STATE: Record<ThreeWayState, SyncState> = {
 export function planSync(input: PlanInput): SyncEntry[] {
   const entries = planThreeWay<LocalPage, Snapshot, RemotePage>({
     locals: input.locals,
-    snapshots: input.snapshots,
+    snapshots: input.snapshots.filter((s) => s.withdrawn !== true),
     remotes: input.remotes,
     // Verglichen ohne BOM und mit LF: ein Pull schreibt in den Zeilenenden der Notiz (`swapNote`), der Snapshot hält den Text davor. Ebenso ohne das unsichtbare Zeichen von `quiet-marks`.
     local: { key: (l) => l.wikiPath, content: (l) => unquietValue(plainNoteText(l.raw)) },
@@ -102,7 +102,7 @@ export function planSync(input: PlanInput): SyncEntry[] {
     snapshot: e.snapshot,
     ...(e.movedFrom === undefined ? {} : { movedFrom: e.movedFrom }),
   }));
-  return withFormerPages(entries);
+  return withFormerPages(entries, input.snapshots.filter((s) => s.withdrawn === true));
 }
 
 /** Eine Seite, deren Eigenschaften nach dem Pull noch abweichen, ist weiter im Wiki geaendert; mit einer lokalen Aenderung dazu ein Konflikt. */

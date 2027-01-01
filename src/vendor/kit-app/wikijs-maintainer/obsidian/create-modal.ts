@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.172.0, src/apps/wikijs-maintainer/obsidian/create-modal.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.178.0, src/apps/wikijs-maintainer/obsidian/create-modal.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Rueckfrage vor einer neuen Wiki-Seite, deren Notiz von einer Seite ohne Notiz stammen kann (umbenannt und zugleich geaendert). Beim Sammel-Push kommt als
 // dritte Antwort das Anhalten dazu, sonst waeren viele Fragen nacheinander nur durch lauter Einzelantworten zu beenden.
 import type { App } from "obsidian";

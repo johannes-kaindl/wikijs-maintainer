@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.172.0, src/apps/wikijs-maintainer/core/settings-types.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.178.0, src/apps/wikijs-maintainer/core/settings-types.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Settings-Datentyp und Merge. Pure — der Tab in src/obsidian/settings.ts rendert
 // diese Wahrheit, definiert sie aber nicht.
 import { parseInsecureHosts } from "../../../kit/insecure-hosts";

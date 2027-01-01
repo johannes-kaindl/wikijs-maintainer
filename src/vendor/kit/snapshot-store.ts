@@ -1,4 +1,4 @@
-// vendored from code-kit@0.152.0, src/ts/pure/snapshot-store.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from code-kit@0.153.0, src/ts/pure/snapshot-store.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /** The last synced state of each object, one JSON file per object: the third side of `three-way-plan`. No I/O of its own: the files are a
  *  port. A defective file is skipped, so it costs one object and not the whole stock.
  *
